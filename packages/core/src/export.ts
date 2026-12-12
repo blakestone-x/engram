@@ -16,8 +16,24 @@ import type { Memory, Vault } from "./types.js";
 
 /** Export every memory as JSON-Lines (one self-contained memory per line). */
 export function exportJsonl(vault: Vault): string {
-  return listMemories(vault)
-    .map((m) => JSON.stringify({ ...m.frontmatter, body: m.body }))
+  const memories = listMemories(vault);
+  const idCounts = new Map<string, number>();
+  for (const { frontmatter: { id } } of memories) {
+    idCounts.set(id, (idCounts.get(id) ?? 0) + 1);
+  }
+
+  // Import generates filenames and may reuse an existing ID at a different
+  // path. Only rewrite exact path references with an unambiguous merge key.
+  return memories
+    .map(({ frontmatter, body }) => {
+      const links = frontmatter.links.map((link) => {
+        if (idCounts.has(link.to)) return link; // IDs take precedence over paths.
+        const target = getMemory(vault, link.to);
+        if (!target || target.path !== link.to || idCounts.get(target.frontmatter.id) !== 1) return link;
+        return { ...link, to: target.frontmatter.id };
+      });
+      return JSON.stringify({ ...frontmatter, links, body });
+    })
     .join("\n");
 }
 

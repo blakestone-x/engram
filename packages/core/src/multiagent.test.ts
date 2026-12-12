@@ -1,6 +1,9 @@
 /** v0.3 tests: namespaces/scopes, reinforce-on-recall, portable export/import. */
 
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { doctor } from "./doctor.js";
 import { packContext } from "./context.js";
 import { search } from "./search.js";
 import { recall } from "./recall.js";
@@ -93,6 +96,49 @@ describe("portable export / import", () => {
       expect(() => importJsonl(vault, bundle, { dryRun })).toThrow(/line 3/);
       expect(listMemories(vault)).toHaveLength(0);
     }
+  });
+
+  it("keeps path links usable after import renames or skips their target", () => {
+    const src = makeTempVault();
+    const path = "episodic/2025/2025-01-01-source.md";
+    mkdirSync(join(src.root, "episodic", "2025"));
+    writeFileSync(join(src.root, path), serializeMemory(makeFrontmatter({ id: "source" }), "Original"));
+    const note = addMemory(src, {
+      id: "review", title: "Review", tier: "semantic", body: path,
+      links: [
+        { to: path, rel: "informed_by" }, { to: "source", rel: "extends" }, { to: path, rel: "extends" },
+      ],
+    });
+    const bundle = exportJsonl(src);
+    expect(note.frontmatter.links[0]?.to).toBe(path);
+    for (const existing of [false, true]) {
+      const dest = makeTempVault();
+      if (existing) addMemory(dest, { id: "source", title: "Moved", tier: "working" });
+      const counts = existing ? { imported: 1, skipped: 1 } : { imported: 2, skipped: 0 };
+      expect(importJsonl(dest, bundle, { dryRun: true })).toEqual(counts);
+      expect(getMemory(dest, "review")).toBeNull();
+      expect(importJsonl(dest, bundle)).toEqual(counts);
+      const imported = getMemory(dest, "review");
+      expect(imported?.body).toBe(path);
+      expect(imported?.frontmatter.links).toEqual([
+        { to: "source", rel: "informed_by" }, { to: "source", rel: "extends" }, { to: "source", rel: "extends" },
+      ]);
+      expect(doctor(dest).ok).toBe(true);
+    }
+  });
+
+  it("does not reinterpret IDs or guess at missing or duplicate-ID targets", () => {
+    const src = makeTempVault();
+    for (const [file, id] of [
+      ["a", "duplicate"], ["b", "duplicate"], ["c", "other"], ["d", "episodic/c.md"],
+    ] as const) {
+      writeFileSync(join(src.root, "episodic", file + ".md"), serializeMemory(makeFrontmatter({ id }), ""));
+    }
+    const links = ["episodic/a.md", "episodic/c.md", "episodic/missing.md", "duplicate"]
+      .map((to) => ({ to, rel: "related" as const }));
+    addMemory(src, { id: "review", title: "Review", tier: "semantic", links });
+    const rows = exportJsonl(src).split("\n").map((line) => JSON.parse(line));
+    expect(rows.find((row) => row.id === "review").links).toEqual(links);
   });
 
   it("round-trips memories with ids and scope preserved, and is idempotent", () => {
