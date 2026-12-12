@@ -26,6 +26,19 @@ describe("search / BM25", () => {
     expect(hits[0].score).toBeGreaterThan(hits[1].score);
   });
 
+  it("keeps stable ties and stronger late matches when trimming lexical batches", () => {
+    const vault = makeTempVault();
+    for (let i = 0; i < 12; i++) {
+      addMemory(vault, { title: `Bulletin ${i}`, tier: "semantic", body: "quartz" });
+    }
+    addMemory(vault, { title: "Quartz guide", tier: "semantic", body: "quartz" });
+    const all = search(vault, "quartz", { limit: 13 });
+    expect(all[0].title).toBe("Quartz guide");
+    for (const limit of [0, 1, 2, 3, 5]) {
+      expect(search(vault, "quartz", { limit })).toEqual(all.slice(0, limit));
+    }
+  });
+
   it("a tier filter excludes other tiers", () => {
     const vault = makeTempVault();
     addMemory(vault, { title: "Kubernetes scheduler", tier: "semantic", body: "scheduler internals" });

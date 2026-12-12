@@ -1,6 +1,8 @@
 /** v0.3 tests: namespaces/scopes, reinforce-on-recall, portable export/import. */
 
 import { afterEach, describe, expect, it } from "vitest";
+import { packContext } from "./context.js";
+import { search } from "./search.js";
 import { recall } from "./recall.js";
 import { exportJsonl, importJsonl } from "./export.js";
 import { parseFrontmatter, serializeMemory } from "./frontmatter.js";
@@ -31,6 +33,33 @@ describe("scope / namespacing", () => {
     expect(ids).toContain(shared.frontmatter.id); // global crosses scopes
     expect(ids).toContain(unscoped.frontmatter.id); // unscoped visible everywhere
     expect(ids).not.toContain(b.frontmatter.id); // other agent's private memory excluded
+  });
+
+  it("fills recall and context behind stronger out-of-scope and expired matches", () => {
+    const v = makeTempVault();
+    for (let i = 0; i < 24; i++) {
+      addMemory(v, {
+        id: `blocked-${i}`, title: `Quartz ${i}`, tier: "semantic", body: "quartz quartz",
+        ...(i % 2 ? { scope: "blue" } : { scope: "red", valid_until: "2001-01-01" }),
+      });
+    }
+    addMemory(v, { id: "local", title: "Local", tier: "semantic", body: "quartz", scope: "red" });
+    addMemory(v, { id: "shared", title: "Shared", tier: "semantic", body: "quartz", scope: "blue", visibility: "global" });
+
+    const lexical = search(v, "quartz", { limit: 26 });
+    expect(lexical.slice(0, 24).every((h) => h.id.startsWith("blocked-"))).toBe(true);
+    const opts = { scope: "red", limit: 2 };
+    const now = new Date("2026-01-01");
+    const hits = recall(v, "quartz", opts, now);
+    expect(hits.map((h) => h.id).sort()).toEqual(["local", "shared"]);
+    expect(hits.map((h) => h.score)).toEqual(lexical.slice(-2).map((h) => h.score));
+    expect(packContext(v, "quartz", { scope: "red", maxItems: 2 }).used.map((h) => h.id).sort())
+      .toEqual(["local", "shared"]);
+
+    const prior = recall(v, "quartz", { ...opts, asOf: new Date("2001-01-01") }, now);
+    expect(prior.map((h) => h.id)).toEqual(["blocked-0", "blocked-2"]);
+    expect(recall(v, "quartz", { ...opts, includeExpired: true }, now).map((h) => h.id))
+      .toEqual(prior.map((h) => h.id));
   });
 });
 

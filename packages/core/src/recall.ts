@@ -7,10 +7,10 @@
  */
 
 import { isExpired, retentionFor } from "./decay.js";
-import { search } from "./search.js";
+import { searchCandidates } from "./search.js";
 import { getMemory, reinforce } from "./vault.js";
 import { inScope } from "./scope.js";
-import type { Frontmatter, SearchHit, Vault } from "./types.js";
+import type { SearchHit, Vault } from "./types.js";
 
 export interface RecallHit extends SearchHit {
   retention: number;
@@ -38,16 +38,19 @@ export interface RecallOptions {
 export function recall(vault: Vault, query: string, options: RecallOptions = {}, clock: Date = new Date()): RecallHit[] {
   const now = options.asOf ?? clock;
   const limit = options.limit ?? 10;
-  const raw = search(vault, query, { tier: options.tier, limit: limit * 3, includeDeprecated: options.includeDeprecated });
+  const raw = searchCandidates(vault, query, {
+    tier: options.tier, limit: limit * 3, includeDeprecated: options.includeDeprecated,
+  }, (id) => {
+    const fm = getMemory(vault, id)?.frontmatter;
+    if (!fm || (!options.includeDeprecated && fm.status === "deprecated")) return false;
+    if (!options.includeExpired && isExpired(fm, now)) return false;
+    return inScope(fm, options.scope);
+  });
 
   const blended: RecallHit[] = [];
   for (const hit of raw) {
-    const memory = getMemory(vault, hit.id);
-    if (!memory) continue;
-    const fm: Frontmatter = memory.frontmatter;
-    if (!options.includeDeprecated && fm.status === "deprecated") continue;
-    if (!options.includeExpired && isExpired(fm, now)) continue;
-    if (!inScope(fm, options.scope)) continue;
+    const fm = getMemory(vault, hit.id)?.frontmatter;
+    if (!fm) continue;
     const retention = retentionFor(fm, vault.config.decay, now);
     const finalScore = hit.score * (0.6 + 0.4 * retention) * (1 + 0.1 * fm.strength);
     blended.push({ ...hit, retention, strength: fm.strength, finalScore });

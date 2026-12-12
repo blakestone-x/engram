@@ -202,7 +202,8 @@ Pure-TS inverted index + **BM25F** (`k1=1.5`, `b=0.75`). Persisted to `.engram/i
 
 `recall(vault, query, options)` is the agent-facing entry: blends search score
 with a recency+strength boost so a recall returns the *most useful* memories, not just the
-most lexically similar. Boost: `finalScore = bm25 * (0.6 + 0.4*retention) * (1 + 0.1*strength)`.
+most lexically similar. Apply scope and validity checks before selecting the top
+`3 × limit` lexical candidates, keeping vault-wide BM25F statistics. Boost: `finalScore = bm25 * (0.6 + 0.4*retention) * (1 + 0.1*strength)`.
 
 ---
 

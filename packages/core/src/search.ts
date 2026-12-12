@@ -207,6 +207,16 @@ export function matchesSearchFilters(
 
 /** BM25F search with field weighting, filters, and default deprecated exclusion. */
 export function search(vault: Vault, query: string, options: SearchOptions = {}): SearchHit[] {
+  return searchCandidates(vault, query, options);
+}
+
+/** Internal hook for recall: filter matches before the lexical cutoff, without changing corpus statistics. */
+export function searchCandidates(
+  vault: Vault,
+  query: string,
+  options: SearchOptions,
+  eligible?: (id: string) => boolean,
+): SearchHit[] {
   const index = ensureIndex(vault);
   const stem = vault.config.search.stemming;
   const terms = new Set(analyze(query, stem));
@@ -217,8 +227,13 @@ export function search(vault: Vault, query: string, options: SearchOptions = {})
   const n = index.count;
   const limit = options.limit ?? 10;
 
-  const hits: SearchHit[] = [];
-  for (const doc of Object.values(index.docs)) {
+  if (limit === 0) return [];
+  type Candidate = { doc: IndexedDoc; score: number };
+  const byScore = (a: Candidate, b: Candidate) => b.score - a.score;
+  const candidates: Candidate[] = [];
+  for (const id in index.docs) {
+    if (!Object.hasOwn(index.docs, id)) continue;
+    const doc = index.docs[id]!;
     if (!matchesSearchFilters(doc, options)) continue;
 
     let score = 0;
@@ -236,16 +251,22 @@ export function search(vault: Vault, query: string, options: SearchOptions = {})
       const idf = Math.log(1 + (n - df + 0.5) / (df + 0.5));
       score += idf * (combined / (k1 + combined));
     }
-    if (score <= 0) continue;
-    hits.push({
-      id: doc.id,
-      path: doc.path,
-      title: doc.title,
-      tier: doc.tier,
-      score,
-      snippet: snippetFor(doc.text, rawTerms),
-    });
+    if (score <= 0 || (eligible && !eligible(doc.id))) continue;
+    candidates.push({ doc, score });
+    // Stable batch pruning keeps earlier ties and bounds the shortlist without
+    // building snippets for every match in the vault.
+    if (limit > 0 && candidates.length === 2 * limit && Number.isInteger(limit)) {
+      candidates.sort(byScore);
+      candidates.length = limit;
+    }
   }
 
-  return hits.sort((a, b2) => b2.score - a.score).slice(0, limit);
+  return candidates.sort(byScore).slice(0, limit).map(({ doc, score }) => ({
+    id: doc.id,
+    path: doc.path,
+    title: doc.title,
+    tier: doc.tier,
+    score,
+    snippet: snippetFor(doc.text, rawTerms),
+  }));
 }
