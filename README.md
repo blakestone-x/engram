@@ -155,6 +155,13 @@ agent-memory/
 
 The markdown is canonical memory content. Rebuild the lexical index with `engram reindex`. **Preserve `.engram/config.json` and any run history you need; do not delete the entire `.engram/` directory.** Vector rebuilding needs the configured provider and can incur API usage. JSON-Lines export/import moves memories; it does not back up configuration or run logs.
 
+Preview a merge with `engram import memories.jsonl --dry-run --dir <vault>`.
+Remove `--dry-run` to write. Existing IDs and later repeats are skipped.
+Both modes check the full bundle before writing: invalid JSON, non-object
+rows, non-string bodies, or invalid filename characters in IDs stop the
+import with a line number. Blank lines
+are ignored. This check does not guarantee disk writes will succeed.
+
 Optional hybrid search is available through `engram search --hybrid` after configuring and building embeddings with `engram vectors`. It fuses lexical and vector ranks. CLI/MCP recall and context use the lexical retention blend. Embedding calls send memory text and queries to the configured provider; the default configuration has no provider.
 
 ## Current boundaries

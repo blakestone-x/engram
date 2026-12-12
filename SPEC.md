@@ -248,7 +248,7 @@ engram reindex                    rebuild the search index
 engram doctor                     check integrity; errors set a non-zero exit code
 engram vectors [--model --rebuild] build optional embeddings (requires an API key)
 engram export [--out <file>]      export memories as JSON-Lines
-engram import <file>              import JSON-Lines; skip existing IDs
+engram import <file> [--dry-run]  preflight JSON-Lines; skip existing/repeated IDs; dry run counts only
 engram panel [--port 4319]        launch the web control panel
 ```
 

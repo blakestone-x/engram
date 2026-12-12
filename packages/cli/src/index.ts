@@ -371,13 +371,24 @@ program
   .command("import")
   .argument("<file>", "JSON-Lines bundle to import ('-' for stdin)")
   .description("Import memories from a JSON-Lines bundle (id is the merge key; existing ids are skipped)")
+  .option("--dry-run", "check the bundle and preview import counts without writing")
   .option("-d, --dir <dir>", "vault directory")
   .action((file: string, opts) => {
     const vault = resolveVault(opts.dir);
-    const jsonl = file === "-" ? readStdin() : readFileSync(resolve(file), "utf8");
-    const { imported, skipped } = importJsonl(vault, jsonl);
-    buildIndex(vault);
-    console.log(pc.green(`Imported ${imported} memories`) + pc.dim(` (${skipped} skipped — id already present).`));
+    const jsonl = readFileSync(file === "-" ? 0 : resolve(file), "utf8");
+    const dryRun = Boolean(opts.dryRun);
+    let result;
+    try {
+      result = importJsonl(vault, jsonl, { dryRun });
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      return program.error(error.message);
+    }
+    if (!dryRun) buildIndex(vault);
+    const { imported, skipped } = result;
+    const action = dryRun ? "Would import" : "Imported";
+    console.log(pc.green(`${action} ${imported} ${imported === 1 ? "memory" : "memories"}`) +
+      pc.dim(` (${skipped} skipped — id already present).`));
   });
 
 program

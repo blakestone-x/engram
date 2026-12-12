@@ -28,31 +28,43 @@ export interface ImportResult {
 
 /**
  * Import memories from a JSON-Lines bundle, preserving ids and all frontmatter.
- * A memory whose id already exists is skipped (id is the merge key), so import is
- * idempotent and safe to re-run.
+ * Check the entire bundle before writing. A dry run returns the same counts
+ * without changing the vault. Existing and repeated ids are skipped.
  */
-export function importJsonl(vault: Vault, jsonl: string): ImportResult {
-  let imported = 0;
+export function importJsonl(vault: Vault, jsonl: string, options: { dryRun?: boolean } = {}): ImportResult {
+  const pending = new Map<string, Memory>();
   let skipped = 0;
-  for (const line of jsonl.split("\n")) {
+  for (const [index, line] of jsonl.split("\n").entries()) {
     const trimmed = line.trim();
     if (!trimmed) continue;
-    let obj: Record<string, unknown>;
+    let parsed: unknown;
     try {
-      obj = JSON.parse(trimmed) as Record<string, unknown>;
+      parsed = JSON.parse(trimmed);
     } catch {
-      continue;
+      throw new SyntaxError(`Invalid JSON on line ${index + 1}.`);
     }
-    const body = typeof obj.body === "string" ? obj.body : "";
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new SyntaxError(`Expected a memory object on line ${index + 1}.`);
+    }
+    const obj = parsed as Record<string, unknown>;
+    if (obj.body !== undefined && typeof obj.body !== "string") {
+      throw new SyntaxError(`Expected a string body on line ${index + 1}.`);
+    }
+    const body = obj.body ?? "";
     const frontmatter = coerceFrontmatter(obj, typeof obj.title === "string" ? obj.title : "imported");
-    if (getMemory(vault, frontmatter.id)) {
+    // Imported IDs become part of a filename on each supported OS.
+    if (/[<>:"/\\|?*\u0000-\u001f]/u.test(frontmatter.id)) {
+      throw new SyntaxError(`Invalid memory id on line ${index + 1}.`);
+    }
+    if (pending.has(frontmatter.id) || getMemory(vault, frontmatter.id)) {
       skipped += 1;
       continue;
     }
     const rel = `${frontmatter.tier}/${slugify(frontmatter.title)}-${frontmatter.id}.md`;
-    const memory: Memory = { frontmatter, body, path: rel, absPath: join(vault.root, rel) };
-    writeMemory(vault, memory);
-    imported += 1;
+    pending.set(frontmatter.id, { frontmatter, body, path: rel, absPath: join(vault.root, rel) });
   }
-  return { imported, skipped };
+  if (!options.dryRun) {
+    for (const memory of pending.values()) writeMemory(vault, memory);
+  }
+  return { imported: pending.size, skipped };
 }

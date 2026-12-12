@@ -46,6 +46,26 @@ describe("reinforce-on-recall", () => {
 });
 
 describe("portable export / import", () => {
+  it("previews existing and repeated ids without writing, then imports the first occurrence", () => {
+    const vault = makeTempVault();
+    addMemory(vault, { id: "old", title: "Existing", tier: "working" });
+    const bundle = '{"id":"old"}\n{"id":"new","title":"First"}\n{"id":"new","title":"Second"}';
+    const preview = importJsonl(vault, bundle, { dryRun: true });
+    expect(preview).toEqual({ imported: 1, skipped: 2 });
+    expect(listMemories(vault)).toHaveLength(1);
+    expect(importJsonl(vault, bundle)).toEqual(preview);
+    expect(getMemory(vault, "new")?.frontmatter.title).toBe("First");
+  });
+
+  it.each(["{", "null", "[]", "42", '{"body":false}', JSON.stringify({ id: "invalid\nname" })])("rejects a bad row before writing: %s", (bad) => {
+    const vault = makeTempVault();
+    const bundle = `{"id":"first"}\r\n\r\n${bad}`;
+    for (const dryRun of [true, false]) {
+      expect(() => importJsonl(vault, bundle, { dryRun })).toThrow(/line 3/);
+      expect(listMemories(vault)).toHaveLength(0);
+    }
+  });
+
   it("round-trips memories with ids and scope preserved, and is idempotent", () => {
     const src = makeTempVault();
     addMemory(src, { title: "Fact one", tier: "semantic", body: "alpha body", scope: "team", author: "agent-x", visibility: "shared" });
