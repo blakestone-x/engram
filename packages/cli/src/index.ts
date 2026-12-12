@@ -145,14 +145,8 @@ program
   .action(async (query: string[], opts) => {
     const vault = resolveVault(opts.dir);
     const q = query.join(" ");
-    const hits = opts.hybrid
-      ? await semanticSearch(vault, q, Number(opts.limit))
-      : search(vault, q, {
-          tier: opts.tier,
-          type: opts.type,
-          status: opts.status,
-          limit: Number(opts.limit),
-        });
+    const options = { tier: opts.tier, type: opts.type, status: opts.status, limit: Number(opts.limit) };
+    const hits = opts.hybrid ? await semanticSearch(vault, q, options) : search(vault, q, options);
     if (opts.json) return console.log(JSON.stringify(hits, null, 2));
     if (hits.length === 0) return console.log(pc.dim("No matches."));
     for (const h of hits) {

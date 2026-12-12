@@ -19,9 +19,9 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { randomBytes } from "node:crypto";
 import { dirname, join } from "node:path";
 import { ENGRAM_DIR } from "./config.js";
-import { search } from "./search.js";
+import { matchesSearchFilters, search } from "./search.js";
 import { getMemory, listMemories } from "./vault.js";
-import type { EmbeddingProvider, EngramConfig, Memory, SearchHit, Vault } from "./types.js";
+import type { EmbeddingProvider, EngramConfig, Memory, SearchHit, SearchOptions, Vault } from "./types.js";
 
 const EMBED_BATCH = 96;
 
@@ -192,8 +192,14 @@ function fuseScored(lexical: string[], semantic: string[], k = 60): [string, num
  * RRF score. Falls back to pure lexical when there is no provider, no vectors, or
  * a query/index embedding-dimension mismatch.
  */
-export async function semanticSearch(vault: Vault, query: string, limit = 10): Promise<SearchHit[]> {
-  const lexical = search(vault, query, { limit: limit * 4 });
+export async function semanticSearch(
+  vault: Vault,
+  query: string,
+  optionsOrLimit: SearchOptions | number = {},
+): Promise<SearchHit[]> {
+  const options = typeof optionsOrLimit === "number" ? { limit: optionsOrLimit } : optionsOrLimit;
+  const limit = options.limit ?? 10;
+  const lexical = search(vault, query, { ...options, limit: limit * 4 });
   const provider = getProvider(vault.config);
   const vectors = loadVectors(vault);
   if (!provider || !vectors) return lexical.slice(0, limit);
@@ -202,6 +208,10 @@ export async function semanticSearch(vault: Vault, query: string, limit = 10): P
   if (!queryVec || (vectors.dim > 0 && queryVec.length !== vectors.dim)) return lexical.slice(0, limit);
 
   const semanticRanked = Object.entries(vectors.vectors)
+    .filter(([id]) => {
+      const memory = getMemory(vault, id);
+      return memory && matchesSearchFilters(memory.frontmatter, options);
+    })
     .map(([id, vec]) => ({ id, sim: cosine(queryVec, vec) }))
     .sort((a, b) => b.sim - a.sim)
     .slice(0, limit * 4)

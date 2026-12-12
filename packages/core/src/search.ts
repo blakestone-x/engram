@@ -194,6 +194,17 @@ function snippetFor(text: string, queryTerms: Set<string>, window = 30): string 
   return `${start > 0 ? "… " : ""}${slice}${start + window < words.length ? " …" : ""}`;
 }
 
+/** Apply the same eligibility rules before ranking lexical and vector candidates. */
+export function matchesSearchFilters(
+  doc: Pick<IndexedDoc, "tier" | "type" | "status">,
+  options: SearchOptions,
+): boolean {
+  if (options.tier && doc.tier !== options.tier) return false;
+  if (options.type && doc.type !== options.type) return false;
+  if (options.status) return doc.status === options.status;
+  return options.includeDeprecated === true || doc.status !== "deprecated";
+}
+
 /** BM25F search with field weighting, filters, and default deprecated exclusion. */
 export function search(vault: Vault, query: string, options: SearchOptions = {}): SearchHit[] {
   const index = ensureIndex(vault);
@@ -208,13 +219,7 @@ export function search(vault: Vault, query: string, options: SearchOptions = {})
 
   const hits: SearchHit[] = [];
   for (const doc of Object.values(index.docs)) {
-    if (options.tier && doc.tier !== options.tier) continue;
-    if (options.type && doc.type !== options.type) continue;
-    if (options.status) {
-      if (doc.status !== options.status) continue;
-    } else if (!options.includeDeprecated && doc.status === "deprecated") {
-      continue;
-    }
+    if (!matchesSearchFilters(doc, options)) continue;
 
     let score = 0;
     for (const term of terms) {

@@ -130,6 +130,8 @@ async function main() {
     const hits = Recall.parse(decode(cli(["recall", "smoke beacon", "--json", "--dir", cliVault])));
     const hit = hits.find((item) => item.title === "Smoke beacon memory");
     assert.ok(hit, "CLI recall omitted the new memory");
+    const filtered = ["search", "smoke beacon", "--json", "--dir", cliVault, "--tier", "semantic"];
+    assert.deepEqual(decode(cli([...filtered, "--hybrid"])), [], "Hybrid fallback ignored --tier");
     const context = Context.parse(decode(cli([
       "context", "smoke beacon", "--budget", "300", "--json", "--dir", cliVault,
     ])));
