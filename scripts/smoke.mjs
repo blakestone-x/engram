@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { z } from "zod";
-import { createServer, openVault } from "@engram/core";
+import { addMemory, createServer, openVault } from "@engram/core";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CLI = join(ROOT, "packages", "cli", "dist", "index.js");
@@ -160,7 +160,31 @@ async function main() {
     assert.equal(after.find((entry) => entry.id === hit.id)?.strength, hit.strength + 1);
     console.log("CLI init, write, recall, show, context, and reinforcement passed");
 
+    assert.match(cli(["links", hit.id, "--dir", cliVault]), /No links or backlinks/);
+    const derived = addMemory(openVault(cliVault), {
+      title: "Beacon review", tier: "semantic",
+      links: [{ rel: "informed_by", to: shown.path }, { rel: "related", to: "absent" }],
+    });
+    const beforeLinks = snapshot(cliVault);
+    const links = decode(cli(["links", derived.path, "--json", "--dir", cliVault]));
+    assert.deepEqual(links, {
+      memory: { id: derived.frontmatter.id, title: "Beacon review", path: derived.path, status: "active" },
+      outgoing: [
+        { rel: "informed_by", to: shown.path,
+          target: { id: hit.id, title: hit.title, path: shown.path, status: "active" } },
+        { rel: "related", to: "absent", target: null },
+      ],
+      incoming: [],
+    });
+    const backlinks = cli(["links", hit.id, "--dir", cliVault]);
+    assert.ok(backlinks.includes("← informed_by  " + derived.frontmatter.id));
+    assert.equal(snapshot(cliVault), beforeLinks, "links changed the vault");
+    console.log("CLI link resolution, missing targets and backlinks passed");
+
     const before = snapshot(starter);
+    const postmortem = cli(["links", "b5c6d7e8", "--dir", starter]);
+    assert.match(postmortem, /→ informed_by  b3c4d5e6/);
+    assert.match(postmortem, /← extends  d1e2f3a4/);
     assert.match(cli(["doctor", "--dir", starter]), /Checked 14 memories\./);
     const decay = Decay.parse(decode(cli(["decay", "--json", "--dir", starter])));
     assert.equal(decay.applied, false);

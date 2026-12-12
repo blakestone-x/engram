@@ -24,6 +24,7 @@ import {
   getProvider,
   importJsonl,
   initVault,
+  listMemories,
   loadEnv,
   openVault,
   packContext,
@@ -36,6 +37,7 @@ import {
   semanticSearch,
   updateMemory,
   vaultStats,
+  type Memory,
   type Tier,
   type Vault,
 } from "@engram/core";
@@ -145,6 +147,44 @@ program
     const { path, frontmatter, body } = memory;
     if (opts.json) return console.log(JSON.stringify({ path, frontmatter, body }, null, 2));
     process.stdout.write(readFileSync(memory.absPath));
+  });
+
+function linkSummary({ path, frontmatter: { id, title, status } }: Memory) {
+  return { id, title, status, path };
+}
+
+program
+  .command("links")
+  .argument("<id-or-path>", "memory id or vault-relative Markdown path")
+  .description("Trace direct links and backlinks across the vault without reinforcing memories")
+  .option("--json", "output linked memory metadata and unresolved references")
+  .option("-d, --dir <dir>", "vault directory")
+  .action((idOrPath: string, opts) => {
+    const vault = resolveVault(opts.dir);
+    const memory = getMemory(vault, idOrPath);
+    if (!memory) return program.error("Memory not found. Use an id from recall or search.");
+
+    const outgoing = memory.frontmatter.links.map(({ rel, to }) => {
+      const target = getMemory(vault, to);
+      return { rel, to, target: target ? linkSummary(target) : null };
+    });
+    const incoming = listMemories(vault).flatMap((source) =>
+      source.frontmatter.links
+        .filter(({ to }) => getMemory(vault, to)?.path === memory.path)
+        .map(({ rel }) => ({ rel, source: linkSummary(source) })),
+    );
+    const focus = linkSummary(memory);
+    if (opts.json) return console.log(JSON.stringify({ memory: focus, outgoing, incoming }, null, 2));
+
+    const label = (m: typeof focus) => `${m.id}  ${m.title} [${m.status}]`;
+    console.log(pc.bold(label(focus)));
+    if (!outgoing.length && !incoming.length) return console.log(pc.dim("No links or backlinks."));
+    for (const { rel, to, target } of outgoing) {
+      console.log(`  → ${rel}  ${target ? label(target) : pc.yellow(`${to} [missing]`)}`);
+    }
+    for (const { rel, source } of incoming) {
+      console.log(`  ← ${rel}  ${label(source)}`);
+    }
   });
 
 program
