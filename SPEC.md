@@ -236,6 +236,7 @@ If `staticDir` is set, any non-`/api` GET serves the built panel (SPA fallback t
 ```
 engram init [dir]                 scaffold a vault (.engram/config.json, tier dirs, sample memory)
 engram add -t <title> --tier <t> [--type --importance --tags] [--body -|<text>]
+engram show <id-or-path> [--json] print original Markdown or parsed fields without reinforcement
 engram search <query> [--tier --type --status --limit --hybrid --json]
 engram recall <query> [--limit --scope --as-of --reinforce --json]
 engram context <query> [--budget --tier --scope --body --json]

@@ -20,6 +20,7 @@ import {
   doctor,
   exportJsonl,
   findVaultRoot,
+  getMemory,
   getProvider,
   importJsonl,
   initVault,
@@ -132,6 +133,21 @@ program
   });
 
 program
+  .command("show")
+  .argument("<id-or-path>", "memory id or vault-relative Markdown path")
+  .description("Print one memory's original Markdown without reinforcing it")
+  .option("--json", "output the relative path, parsed frontmatter, and body")
+  .option("-d, --dir <dir>", "vault directory")
+  .action((idOrPath: string, opts) => {
+    const vault = resolveVault(opts.dir);
+    const memory = getMemory(vault, idOrPath);
+    if (!memory) return program.error("Memory not found. Use an id from recall or search.");
+    const { path, frontmatter, body } = memory;
+    if (opts.json) return console.log(JSON.stringify({ path, frontmatter, body }, null, 2));
+    process.stdout.write(readFileSync(memory.absPath));
+  });
+
+program
   .command("search")
   .argument("<query...>", "query terms")
   .description("BM25 search across the vault (add --hybrid to fuse with embeddings)")
@@ -180,7 +196,7 @@ program
     if (hits.length === 0) return console.log(pc.dim("No matches."));
     for (const h of hits) {
       const rc = retentionColor(h.retention);
-      console.log(`${pc.red(h.finalScore.toFixed(2))}  ${pc.bold(h.title)} ${pc.dim(`[${h.tier}]`)} ${rc(pct(h.retention))} ${pc.dim(`×${h.strength}`)}`);
+      console.log(`${pc.red(h.finalScore.toFixed(2))}  ${pc.bold(h.title)} ${pc.dim(`[${h.tier}] ${h.id}`)} ${rc(pct(h.retention))} ${pc.dim(`×${h.strength}`)}`);
     }
   });
 

@@ -2,7 +2,7 @@
 // @ts-check
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -130,6 +130,24 @@ async function main() {
     const hits = Recall.parse(decode(cli(["recall", "smoke beacon", "--json", "--dir", cliVault])));
     const hit = hits.find((item) => item.title === "Smoke beacon memory");
     assert.ok(hit, "CLI recall omitted the new memory");
+    assert.ok(cli(["recall", "smoke beacon", "--dir", cliVault]).includes(hit.id));
+    const beforeShow = snapshot(cliVault);
+    const shown = z.object({
+      path: z.string(), frontmatter: z.object({ id: z.string() }), body: z.string(),
+    }).strict().parse(decode(cli(["show", hit.id, "--json", "--dir", cliVault])));
+    assert.equal(shown.frontmatter.id, hit.id);
+    assert.match(shown.body, /survives recall and reinforcement/);
+    const original = readFileSync(join(cliVault, shown.path), "utf8");
+    for (const key of [hit.id, shown.path]) {
+      assert.equal(cli(["show", key, "--dir", cliVault]), original);
+    }
+    const missing = spawnSync(process.execPath, [CLI, "show", "missing", "--dir", cliVault], {
+      encoding: "utf8", timeout: 15_000, windowsHide: true,
+    });
+    assert.equal(missing.status, 1);
+    assert.equal(missing.stdout, "");
+    assert.match(missing.stderr, /Memory not found/);
+    assert.equal(snapshot(cliVault), beforeShow, "show changed the vault");
     const filtered = ["search", "smoke beacon", "--json", "--dir", cliVault, "--tier", "semantic"];
     assert.deepEqual(decode(cli([...filtered, "--hybrid"])), [], "Hybrid fallback ignored --tier");
     const context = Context.parse(decode(cli([
@@ -140,7 +158,7 @@ async function main() {
     cli(["reinforce", hit.id, "--dir", cliVault]);
     const after = Recall.parse(decode(cli(["recall", "smoke beacon", "--json", "--dir", cliVault])));
     assert.equal(after.find((entry) => entry.id === hit.id)?.strength, hit.strength + 1);
-    console.log("CLI init, write, recall, context, and reinforcement passed");
+    console.log("CLI init, write, recall, show, context, and reinforcement passed");
 
     const before = snapshot(starter);
     assert.match(cli(["doctor", "--dir", starter]), /Checked 14 memories\./);

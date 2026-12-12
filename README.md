@@ -35,6 +35,7 @@ From the repository root:
 ```bash
 node packages/cli/dist/index.js doctor --dir examples/starter-vault
 node packages/cli/dist/index.js recall "checkout timeout" --dir examples/starter-vault
+node packages/cli/dist/index.js show b5c6d7e8 --dir examples/starter-vault
 node packages/cli/dist/index.js consolidate --dir examples/starter-vault
 node packages/cli/dist/index.js panel --dir examples/starter-vault
 ```
@@ -52,7 +53,9 @@ node packages/cli/dist/index.js recall "customer email" --dir ../agent-memory
 node packages/cli/dist/index.js context "customer email" --budget 800 --dir ../agent-memory
 ```
 
-Recall prints a relevance score, tier, retention, and reinforcement count. To reinforce a useful memory, run `node packages/cli/dist/index.js reinforce <memory-id> --dir ../agent-memory`; use an ID from `recall --json` or `context`.
+Recall prints each memory's ID alongside its score, tier, retention, and reinforcement count. Use `show <memory-id>` to read the original Markdown without changing the memory. You can also pass a vault-relative Markdown path. Add `--json` for the relative `path`, parsed `frontmatter`, and `body`. A missing memory exits with status 1.
+
+To reinforce a useful memory, run `node packages/cli/dist/index.js reinforce <memory-id> --dir ../agent-memory`.
 
 Keep using `--dir` from the clone. From elsewhere, use the absolute path to the built CLI. Each command can also discover the nearest vault above its working directory. The `engram` shorthand in the detailed documentation refers to this CLI.
 
