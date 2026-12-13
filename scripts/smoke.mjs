@@ -132,6 +132,21 @@ async function main() {
     assert.ok(hit, "CLI recall omitted the new memory");
     assert.ok(cli(["recall", "smoke beacon", "--dir", cliVault]).includes(hit.id));
     const beforeShow = snapshot(cliVault);
+    // A typo used to write a file outside the directories scanned by recall and export.
+    for (const args of [
+      ["add", "--title", "Unreachable note"],
+      ["add", "--title", hit.title, "--body", "The smoke beacon survives recall and reinforcement."],
+      ["search", "smoke beacon"],
+      ["context", "smoke beacon"],
+    ]) {
+      const invalidTier = spawnSync(process.execPath, [CLI, ...args, "--dir", cliVault, "--tier", "sematic"], {
+        encoding: "utf8", timeout: 15_000, windowsHide: true,
+      });
+      assert.equal(invalidTier.status, 1);
+      assert.equal(invalidTier.stdout, "");
+      assert.match(invalidTier.stderr, /--tier.*semantic/);
+      assert.equal(snapshot(cliVault), beforeShow, "Invalid tier changed the vault");
+    }
     const shown = z.object({
       path: z.string(), frontmatter: z.object({ id: z.string() }), body: z.string(),
     }).strict().parse(decode(cli(["show", hit.id, "--json", "--dir", cliVault])));

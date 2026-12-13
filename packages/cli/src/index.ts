@@ -9,7 +9,7 @@
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { Command } from "commander";
+import { Command, Option } from "commander";
 import pc from "picocolors";
 import Table from "cli-table3";
 import {
@@ -36,6 +36,7 @@ import {
   saveConfig,
   search,
   semanticSearch,
+  TIERS,
   updateMemory,
   vaultStats,
   type Memory,
@@ -115,7 +116,7 @@ program
   .command("add")
   .description("Add a memory")
   .requiredOption("-t, --title <title>", "memory title")
-  .option("--tier <tier>", "working | episodic | semantic | procedural", "working")
+  .addOption(new Option("--tier <tier>", "memory tier").choices(TIERS).default("working"))
   .option("--type <type>", "note | fact | decision | error | reference | observation", "note")
   .option("-i, --importance <n>", "importance 1-10", "5")
   .option("--tags <tags>", "comma-separated tags")
@@ -200,7 +201,7 @@ program
   .command("search")
   .argument("<query...>", "query terms")
   .description("BM25 search across the vault (add --hybrid to fuse with embeddings)")
-  .option("--tier <tier>", "filter by tier")
+  .addOption(new Option("--tier <tier>", "filter by tier").choices(TIERS))
   .option("--type <type>", "filter by type")
   .option("--status <status>", "filter by status")
   .option("--limit <n>", "max results (non-negative integer)", parseLimit, 10)
@@ -256,7 +257,7 @@ program
   .description("Pack a token-budgeted block of the most relevant memories for prompt injection")
   .option("--budget <n>", "approximate token budget", "1500")
   .option("--strict-budget", "skip entries that exceed the estimated budget; emit only Markdown on stdout unless --json")
-  .option("--tier <tier>", "restrict to one tier")
+  .addOption(new Option("--tier <tier>", "restrict to one tier").choices(TIERS))
   .option("--scope <scope>", "restrict to a namespace (plus global/unscoped memories)")
   .option("--body", "include a short body excerpt under each entry")
   .option("--json", "output JSON (text + used + tokensEstimate)")

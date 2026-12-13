@@ -56,6 +56,8 @@ node packages/cli/dist/index.js recall "customer email" --dir ../agent-memory
 node packages/cli/dist/index.js context "customer email" --budget 800 --dir ../agent-memory
 ```
 
+Use `--tier` with `add`, `search`, or `context`: `working` (the default for new notes), `episodic`, `semantic`, or `procedural`. Older versions could save a note in a misspelled folder that recall and export skip. If that happened, check the path printed by `add`, correct the note’s `tier` in its frontmatter, and move it into the matching folder without overwriting another file.
+
 Both `search` and `recall` accept `--limit <n>` (default 10). Use a non-negative whole number. Zero returns no matches. Invalid limits exit with status 1 before any memories can be reinforced.
 
 Recall prints each memory's ID alongside its score, tier, retention, and reinforcement count. Use `show <memory-id>` to read the original Markdown without changing the memory. You can also pass a vault-relative Markdown path. Add `--json` for the relative `path`, parsed `frontmatter`, and `body`. A missing memory exits with status 1.
