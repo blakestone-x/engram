@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { DEFAULT_CONFIG } from "./config.js";
 import { retentionFor } from "./decay.js";
-import { packContext } from "./context.js";
+import { estimateTokens, packContext } from "./context.js";
 import { recall } from "./recall.js";
 import { buildIndex, search } from "./search.js";
 import { refreshStore } from "./store.js";
@@ -131,6 +131,38 @@ describe("cached store", () => {
 });
 
 describe("context packing", () => {
+  it("strict mode skips an oversized first hit without changing the default", () => {
+    const v = makeTempVault();
+    addMemory(v, { id: "long", title: "Supernova", summary: "supernova " + "x".repeat(250), tier: "semantic" });
+    addMemory(v, { id: "short", title: "Compact", body: "supernova", tier: "semantic" });
+    const soft = packContext(v, "supernova", { budget: 30 });
+    expect(soft.used.map((entry) => entry.id)).toEqual(["long"]);
+    expect(soft.tokensEstimate).toBeGreaterThan(30);
+
+    const pack = packContext(v, "supernova", { budget: 30, strictBudget: true });
+    expect(pack.used.map((entry) => entry.id)).toEqual(["short"]);
+    expect(pack.tokensEstimate).toBe(estimateTokens(pack.text));
+    expect(pack.tokensEstimate).toBeLessThanOrEqual(30);
+    expect(pack.dropped).toBe(1);
+  });
+
+  it("counts the full Markdown including separators, custom header and body excerpts", () => {
+    const v = makeTempVault();
+    addMemory(v, { title: "Plan", body: "supernova details", summary: "Research", tier: "working" });
+    const opts = { strictBudget: true, includeBody: true, header: "Notes" };
+    const full = packContext(v, "supernova", opts);
+    expect(full.text).toContain("\n  supernova details");
+    const budget = estimateTokens(full.text);
+    expect(packContext(v, "supernova", { ...opts, budget }).tokensEstimate).toBe(budget);
+    for (const smaller of [budget - 1, 0]) {
+      expect(packContext(v, "supernova", { ...opts, budget: smaller }))
+        .toEqual({ text: "", tokensEstimate: 0, used: [], dropped: 1 });
+    }
+    for (const invalid of [-1, 1.5, NaN, Infinity]) {
+      expect(() => packContext(v, "supernova", { ...opts, budget: invalid })).toThrow(RangeError);
+    }
+  });
+
   it("produces a structured, capped block and reports dropped items", () => {
     const v = makeTempVault();
     for (let i = 0; i < 8; i += 1) {

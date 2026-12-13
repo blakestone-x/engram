@@ -162,6 +162,14 @@ async function main() {
     ])));
     assert.match(context.text, /Smoke beacon memory/);
     assert.ok(context.used.some((entry) => entry.id === hit.id));
+    const strict = ["context", "smoke beacon", "--strict-budget", "--dir", cliVault];
+    assert.equal(cli([...strict, "--budget", "300"]), context.text, "Strict stdout must be just the block");
+    const tooSmall = spawnSync(process.execPath, [CLI, ...strict, "--budget", "1"], {
+      encoding: "utf8", timeout: 15_000, windowsHide: true,
+    });
+    assert.equal(tooSmall.status, 0);
+    assert.equal(tooSmall.stdout, "");
+    assert.match(tooSmall.stderr, /No memories fit/);
     cli(["reinforce", hit.id, "--dir", cliVault]);
     const after = Recall.parse(decode(cli(["recall", "smoke beacon", "--json", "--dir", cliVault])));
     assert.equal(after.find((entry) => entry.id === hit.id)?.strength, hit.strength + 1);

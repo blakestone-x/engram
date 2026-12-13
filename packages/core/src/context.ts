@@ -25,12 +25,15 @@ function firstLine(body: string): string {
 
 export function packContext(vault: Vault, query: string, options: PackOptions = {}): ContextPack {
   const budget = options.budget ?? 1500;
+  if (options.strictBudget && (!Number.isSafeInteger(budget) || budget < 0)) {
+    throw new RangeError("Strict context budget must be a non-negative integer.");
+  }
   const maxItems = options.maxItems ?? 12;
   const hits = recall(vault, query, { tier: options.tier, scope: options.scope, limit: maxItems * 3 });
   if (hits.length === 0) return { text: "", used: [], tokensEstimate: 0, dropped: 0 };
 
   const header = options.header ?? `# Recalled memory for: ${query}`;
-  const lines = [header, ""];
+  let text = header + "\n";
   const used: ContextEntry[] = [];
   const seenTitles = new Set<string>();
   let tokens = estimateTokens(header);
@@ -58,16 +61,19 @@ export function packContext(vault: Vault, query: string, options: PackOptions = 
       if (excerpt) entry += `\n  ${excerpt}`;
     }
 
-    const cost = estimateTokens(entry);
-    if (tokens + cost > budget && used.length > 0) {
+    // Strict mode measures the exact emitted block, including separators and
+    // optional excerpts. Keep the original soft-budget policy by default.
+    const next = text + "\n" + entry;
+    const nextTokens = options.strictBudget ? estimateTokens(next) : tokens + estimateTokens(entry);
+    if (nextTokens > budget && (options.strictBudget || used.length > 0)) {
       dropped += 1;
       continue;
     }
-    lines.push(entry);
+    text = next;
     seenTitles.add(titleKey);
     used.push({ id: hit.id, title: hit.title, tier: hit.tier, retention: hit.retention });
-    tokens += cost;
+    tokens = nextTokens;
   }
 
-  return { text: used.length ? lines.join("\n") : "", used, tokensEstimate: tokens, dropped };
+  return { text: used.length ? text : "", used, tokensEstimate: used.length ? tokens : 0, dropped };
 }

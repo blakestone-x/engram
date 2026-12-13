@@ -58,6 +58,8 @@ node packages/cli/dist/index.js context "customer email" --budget 800 --dir ../a
 
 Recall prints each memory's ID alongside its score, tier, retention, and reinforcement count. Use `show <memory-id>` to read the original Markdown without changing the memory. You can also pass a vault-relative Markdown path. Add `--json` for the relative `path`, parsed `frontmatter`, and `body`. A missing memory exits with status 1.
 
+When building a prompt, `engram context "customer email" --budget 100 --strict-budget` skips oversized entries and tries shorter matches. By default the first result can exceed the budget. Strict mode counts the complete Markdown block, including the header and any `--body` excerpts, at roughly four characters per token. This is an estimate, not a model tokenizer. Standard output contains only the block, or nothing if no entry fits (the reason goes to stderr). Use `--json` for the text, estimate and dropped count.
+
 To reinforce a useful memory, run `node packages/cli/dist/index.js reinforce <memory-id> --dir ../agent-memory`.
 
 Keep using `--dir` from the clone. From elsewhere, use the absolute path to the built CLI. Each command can also discover the nearest vault above its working directory. The `engram` shorthand in the detailed documentation refers to this CLI.

@@ -274,7 +274,7 @@ export interface ContextEntry {
 }
 
 export interface ContextPack {
-  /** The formatted markdown block (empty string when nothing matched). */
+  /** The formatted markdown block (empty string when nothing matched or fit). */
   text: string;
   used: ContextEntry[];
   /** Rough token estimate of `text` (~4 chars/token). */
@@ -286,6 +286,8 @@ export interface ContextPack {
 export interface PackOptions {
   /** Approximate token budget for the whole block. Default 1500. */
   budget?: number;
+  /** Never exceed the estimated budget, even for the first result. Default false. */
+  strictBudget?: boolean;
   /** Hard cap on the number of memories included. Default 12. */
   maxItems?: number;
   tier?: Tier;

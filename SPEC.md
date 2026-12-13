@@ -241,7 +241,8 @@ engram show <id-or-path> [--json] print original Markdown or parsed fields witho
 engram search <query> [--tier --type --status --limit --hybrid --json]
 engram links <id-or-path> [--json] list direct outgoing links (including missing targets) and backlinks across the vault without reinforcement
 engram recall <query> [--limit --scope --as-of --reinforce --json]
-engram context <query> [--budget --tier --scope --body --json]
+engram context <query> [--budget --strict-budget --tier --scope --body --json]
+    --strict-budget skips whole entries until the estimated Markdown fits, including the first; no footer on stdout
 engram reinforce <id...>          bump strength, reset decay clock
 engram decay [--apply]            forgetting pass (dry-run default)
 engram consolidate [--apply]      consolidation pass (dry-run default)

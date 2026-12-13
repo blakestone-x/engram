@@ -247,20 +247,31 @@ program
   .argument("<query...>", "query terms")
   .description("Pack a token-budgeted block of the most relevant memories for prompt injection")
   .option("--budget <n>", "approximate token budget", "1500")
+  .option("--strict-budget", "skip entries that exceed the estimated budget; emit only Markdown on stdout unless --json")
   .option("--tier <tier>", "restrict to one tier")
   .option("--scope <scope>", "restrict to a namespace (plus global/unscoped memories)")
   .option("--body", "include a short body excerpt under each entry")
   .option("--json", "output JSON (text + used + tokensEstimate)")
   .option("-d, --dir <dir>", "vault directory")
   .action((query: string[], opts) => {
+    const budget = Number(opts.budget);
+    if (opts.strictBudget && (!Number.isSafeInteger(budget) || budget < 0 || !opts.budget.trim())) {
+      return program.error("--budget must be a non-negative integer with --strict-budget.");
+    }
     const vault = resolveVault(opts.dir);
     const pack = packContext(vault, query.join(" "), {
-      budget: Number(opts.budget),
+      budget,
+      strictBudget: Boolean(opts.strictBudget),
       tier: opts.tier as Tier | undefined,
       scope: opts.scope,
       includeBody: Boolean(opts.body),
     });
     if (opts.json) return console.log(JSON.stringify(pack, null, 2));
+    if (opts.strictBudget) {
+      if (pack.text) process.stdout.write(pack.text);
+      else console.error(pack.dropped ? "No memories fit the estimated budget." : "No relevant memories.");
+      return;
+    }
     if (pack.used.length === 0) return console.log(pc.dim("No relevant memories."));
     console.log(pack.text);
     console.log(pc.dim(`\n  ${pack.used.length} memories · ~${pack.tokensEstimate} tokens`));
