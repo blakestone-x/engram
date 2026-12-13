@@ -155,6 +155,21 @@ async function main() {
     assert.equal(badDate.stdout, "");
     assert.match(badDate.stderr, /YYYY-MM-DD/);
     assert.equal(snapshot(cliVault), beforeShow, "Invalid recall date changed the vault");
+    for (const args of [
+      ["recall", "--reinforce", "--limit", "-1"],
+      ["recall", "--reinforce", "--limit", "Infinity"],
+      ["search", "--limit", "1.5"],
+      ["search", "--hybrid", "--limit", "9007199254740992"],
+    ]) {
+      const invalid = spawnSync(process.execPath, [CLI, ...args, "smoke beacon", "--json", "--dir", cliVault], {
+        encoding: "utf8", timeout: 15_000, windowsHide: true,
+      });
+      assert.equal(invalid.status, 1);
+      assert.equal(invalid.stdout, "");
+      assert.match(invalid.stderr, /--limit requires/);
+    }
+    assert.deepEqual(decode(cli(["recall", "smoke beacon", "--limit", "0", "--reinforce", "--json", "--dir", cliVault])), []);
+    assert.equal(snapshot(cliVault), beforeShow, "Invalid or zero limit changed the vault");
     const filtered = ["search", "smoke beacon", "--json", "--dir", cliVault, "--tier", "semantic"];
     assert.deepEqual(decode(cli([...filtered, "--hybrid"])), [], "Hybrid fallback ignored --tier");
     const context = Context.parse(decode(cli([

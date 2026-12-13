@@ -45,6 +45,14 @@ import {
 
 const program = new Command();
 
+function parseLimit(value: string): number {
+  const limit = Number(value);
+  if (!/^[0-9]+$/.test(value) || !Number.isSafeInteger(limit)) {
+    return program.error("--limit requires a non-negative decimal integer no larger than " + Number.MAX_SAFE_INTEGER + ".");
+  }
+  return limit;
+}
+
 function resolveVault(dir?: string): Vault {
   const root = dir ? resolve(dir) : findVaultRoot();
   if (!root) {
@@ -195,14 +203,14 @@ program
   .option("--tier <tier>", "filter by tier")
   .option("--type <type>", "filter by type")
   .option("--status <status>", "filter by status")
-  .option("--limit <n>", "max results", "10")
+  .option("--limit <n>", "max results (non-negative integer)", parseLimit, 10)
   .option("--hybrid", "fuse lexical BM25 with embedding similarity (requires an embedding provider)")
   .option("--json", "output JSON")
   .option("-d, --dir <dir>", "vault directory")
   .action(async (query: string[], opts) => {
     const vault = resolveVault(opts.dir);
     const q = query.join(" ");
-    const options = { tier: opts.tier, type: opts.type, status: opts.status, limit: Number(opts.limit) };
+    const options = { tier: opts.tier, type: opts.type, status: opts.status, limit: opts.limit };
     const hits = opts.hybrid ? await semanticSearch(vault, q, options) : search(vault, q, options);
     if (opts.json) return console.log(JSON.stringify(hits, null, 2));
     if (hits.length === 0) return console.log(pc.dim("No matches."));
@@ -216,7 +224,7 @@ program
   .command("recall")
   .argument("<query...>", "query terms")
   .description("Agent-facing retrieval: relevance blended with retention and reinforcement")
-  .option("--limit <n>", "max results", "10")
+  .option("--limit <n>", "max results (non-negative integer)", parseLimit, 10)
   .option("--as-of <date>", "evaluate memory as of a past date (YYYY-MM-DD)")
   .option("--include-deprecated", "include deprecated/superseded memories")
   .option("--scope <scope>", "restrict to a namespace (plus global/unscoped memories)")
@@ -228,7 +236,7 @@ program
     if (opts.asOf !== undefined && !asOf) return program.error("--as-of requires a valid date (YYYY-MM-DD).");
     const vault = resolveVault(opts.dir);
     const hits = recall(vault, query.join(" "), {
-      limit: Number(opts.limit),
+      limit: opts.limit,
       asOf,
       includeDeprecated: Boolean(opts.includeDeprecated),
       scope: opts.scope,
