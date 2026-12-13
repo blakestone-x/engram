@@ -93,25 +93,28 @@ export function writeMemory(vault: Vault, memory: Memory): void {
  * Create a new memory, scrubbing secrets and choosing a path.
  *
  * Two safety nets borrowed from how mature memory systems avoid bloat:
- * - **Dedup:** if an active memory already has identical title+body, the existing
- *   one is reinforced and returned instead of writing a duplicate (unless the
- *   caller passes `allowDuplicate`).
+ * - **Dedup:** reinforce an active title+body match only in the same scope
+ *   and visibility, unless the caller passes `allowDuplicate`.
  * - **Supersession:** for any `supersedes` link in the input, the target memory is
  *   marked `deprecated` and stamped with `superseded_by`, so a corrected fact
  *   retires the old one without deleting it (non-lossy).
  */
 export function addMemory(vault: Vault, input: MemoryInput): Memory {
   const body = scrub(input.body ?? "", vault.config).text;
+  // Match how frontmatter is read back on the next CLI invocation.
+  const scope = input.scope?.trim() || undefined;
 
   if (!input.allowDuplicate) {
     const hash = contentHash(input.title, body);
     const dup = storeMemories(vault.root).find(
-      (m) => m.frontmatter.status === "active" && contentHash(m.frontmatter.title, m.body) === hash,
+      (m) => m.frontmatter.status === "active" &&
+        m.frontmatter.scope === scope && m.frontmatter.visibility === input.visibility &&
+        contentHash(m.frontmatter.title, m.body) === hash,
     );
     if (dup) return reinforce(vault, [dup.frontmatter.id], "dedup")[0] ?? dup;
   }
 
-  const frontmatter = frontmatterFromInput(input);
+  const frontmatter = frontmatterFromInput({ ...input, scope });
   const fileName = `${today()}-${slugify(frontmatter.title)}-${frontmatter.id}.md`;
   const rel = `${frontmatter.tier}/${fileName}`;
   const memory: Memory = { frontmatter, body, path: rel, absPath: join(vault.root, rel) };

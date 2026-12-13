@@ -38,6 +38,32 @@ describe("scope / namespacing", () => {
     expect(ids).not.toContain(b.frontmatter.id); // other agent's private memory excluded
   });
 
+  it("reinforces identical content only in the namespace that added it", () => {
+    const v = makeTempVault();
+    const note = { title: "Water orchids", body: "Only on Sundays", tier: "working" as const };
+    const red = addMemory(v, { ...note, scope: "red", author: "red-lead" });
+    const blue = addMemory(v, { ...note, scope: " blue ", author: "blue-lead" });
+    const repeat = addMemory(v, { ...note, scope: "blue" });
+
+    expect(blue.frontmatter.id).not.toBe(red.frontmatter.id);
+    expect(repeat.frontmatter).toMatchObject({ id: blue.frontmatter.id, author: "blue-lead", strength: 1 });
+    expect(red.frontmatter.strength).toBe(0);
+    for (const [scope, memory] of [["red", red], ["blue", blue]] as const) {
+      expect(recall(v, "orchids", { scope }).map((h) => h.id)).toEqual([memory.frontmatter.id]);
+    }
+  });
+
+  it("keeps global and unscoped additions separate from a scoped copy", () => {
+    const v = makeTempVault();
+    const note = { title: "Weekly checklist", tier: "semantic" as const };
+    addMemory(v, { ...note, scope: "ops" });
+    const global = addMemory(v, { ...note, scope: "ops", visibility: "global" });
+    const legacy = addMemory(v, note);
+    expect(listMemories(v)).toHaveLength(3);
+    expect(recall(v, "checklist", { scope: "other" }).map((h) => h.id).sort())
+      .toEqual([global.frontmatter.id, legacy.frontmatter.id].sort());
+  });
+
   it("fills recall and context behind stronger out-of-scope and expired matches", () => {
     const v = makeTempVault();
     for (let i = 0; i < 24; i++) {

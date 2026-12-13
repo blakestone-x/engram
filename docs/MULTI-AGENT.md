@@ -16,6 +16,11 @@ The filter in [scope.ts](../packages/core/src/scope.ts) behaves as follows:
 - With scope `S`, unscoped memories, memories in `S`, and memories marked `visibility: global` are eligible.
 - `private` and `shared` are stored values but do not create different cross-scope behavior.
 
+Adding the same title and body again reinforces an active memory only when
+its scope and visibility match the new entry. Two projects can save identical
+notes and reinforce them independently. A global copy stays separate from a
+project-only copy.
+
 Any process with access to the vault can read its markdown or make an unscoped request. Use separate vaults and operating-system permissions for mutually untrusted agents.
 
 | Surface | Scope behavior |
