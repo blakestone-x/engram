@@ -127,14 +127,24 @@ describe("portable export / import", () => {
     }
   });
 
-  it("does not reinterpret IDs or guess at missing or duplicate-ID targets", () => {
+  it("rejects a duplicate merge key even when no links point to it", () => {
+    const src = makeTempVault();
+    for (const tier of ["episodic", "semantic"] as const) {
+      const fm = makeFrontmatter({ id: "same", tier });
+      writeFileSync(join(src.root, tier, "note.md"), serializeMemory(fm, tier));
+    }
+    expect(() => exportJsonl(src)).toThrow(/duplicate memory ID.*engram doctor/);
+    expect(listMemories(src)).toHaveLength(2);
+  });
+
+  it("does not reinterpret IDs or guess at missing targets", () => {
     const src = makeTempVault();
     for (const [file, id] of [
-      ["a", "duplicate"], ["b", "duplicate"], ["c", "other"], ["d", "episodic/c.md"],
+      ["c", "other"], ["d", "episodic/c.md"],
     ] as const) {
       writeFileSync(join(src.root, "episodic", file + ".md"), serializeMemory(makeFrontmatter({ id }), ""));
     }
-    const links = ["episodic/a.md", "episodic/c.md", "episodic/missing.md", "duplicate"]
+    const links = ["episodic/c.md", "episodic/missing.md", "other"]
       .map((to) => ({ to, rel: "related" as const }));
     addMemory(src, { id: "review", title: "Review", tier: "semantic", links });
     const rows = exportJsonl(src).split("\n").map((line) => JSON.parse(line));

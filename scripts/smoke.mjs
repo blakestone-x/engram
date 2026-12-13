@@ -181,6 +181,26 @@ async function main() {
     assert.equal(snapshot(cliVault), beforeLinks, "links changed the vault");
     console.log("CLI link resolution, missing targets and backlinks passed");
 
+    const backup = join(temporaryRoot, "backup.jsonl");
+    cli(["export", "--dir", cliVault, "--out", backup]);
+    const goodBundle = readFileSync(backup, "utf8");
+    assert.ok(goodBundle.includes(hit.id));
+    cpSync(join(cliVault, shown.path), join(cliVault, "semantic", "copy.md"));
+    const beforeExport = snapshot(cliVault);
+    for (const flags of [[], ["--out", backup]]) {
+      const failed = spawnSync(process.execPath, [CLI, "export", "--dir", cliVault, ...flags], {
+        encoding: "utf8", timeout: 15_000, windowsHide: true,
+      });
+      assert.equal(failed.status, 1);
+      assert.equal(failed.stdout, "");
+      assert.match(failed.stderr, /duplicate memory ID.*engram doctor/);
+      assert.ok(!failed.stderr.includes(cliVault) && !failed.stderr.includes(hit.id));
+      assert.doesNotMatch(failed.stderr, /beacon|at exportJsonl/i);
+    }
+    assert.equal(readFileSync(backup, "utf8"), goodBundle);
+    assert.equal(snapshot(cliVault), beforeExport);
+    console.log("Duplicate-ID export preserved the vault and existing backup");
+
     const before = snapshot(starter);
     const postmortem = cli(["links", "b5c6d7e8", "--dir", starter]);
     assert.match(postmortem, /→ informed_by  b3c4d5e6/);

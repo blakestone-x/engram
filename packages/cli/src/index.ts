@@ -414,7 +414,13 @@ program
   .option("-d, --dir <dir>", "vault directory")
   .action((opts) => {
     const vault = resolveVault(opts.dir);
-    const jsonl = exportJsonl(vault);
+    let jsonl;
+    try {
+      jsonl = exportJsonl(vault);
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+      return program.error(error.message);
+    }
     if (opts.out) {
       writeFileSync(resolve(opts.out), `${jsonl}\n`, "utf8");
       console.log(pc.green(`Exported ${jsonl.split("\n").filter(Boolean).length} memories → ${opts.out}`));

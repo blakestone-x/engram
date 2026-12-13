@@ -17,9 +17,15 @@ import type { Memory, Vault } from "./types.js";
 /** Export every memory as JSON-Lines (one self-contained memory per line). */
 export function exportJsonl(vault: Vault): string {
   const memories = listMemories(vault);
-  const idCounts = new Map<string, number>();
+  const ids = new Set<string>();
   for (const { frontmatter: { id } } of memories) {
-    idCounts.set(id, (idCounts.get(id) ?? 0) + 1);
+    // Import skips repeated IDs. Never emit a bundle that would drop a note.
+    if (ids.has(id)) {
+      throw new SyntaxError(
+        "Cannot export: duplicate memory ID. Run 'engram doctor' on this vault and assign unique IDs before retrying.",
+      );
+    }
+    ids.add(id);
   }
 
   // Import generates filenames and may reuse an existing ID at a different
@@ -27,9 +33,9 @@ export function exportJsonl(vault: Vault): string {
   return memories
     .map(({ frontmatter, body }) => {
       const links = frontmatter.links.map((link) => {
-        if (idCounts.has(link.to)) return link; // IDs take precedence over paths.
+        if (ids.has(link.to)) return link; // IDs take precedence over paths.
         const target = getMemory(vault, link.to);
-        if (!target || target.path !== link.to || idCounts.get(target.frontmatter.id) !== 1) return link;
+        if (!target || target.path !== link.to) return link;
         return { ...link, to: target.frontmatter.id };
       });
       return JSON.stringify({ ...frontmatter, links, body });
