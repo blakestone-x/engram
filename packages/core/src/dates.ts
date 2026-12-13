@@ -19,6 +19,12 @@ export function parseDate(value: string | undefined | null): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+/** Strict user input: reject suffixes and dates JS rolls into the next month. */
+export function parseCalendarDate(value: string | undefined): Date | undefined {
+  const date = parseDate(value);
+  return date && today(date) === value ? date : undefined;
+}
+
 /**
  * Whole-and-fractional days between two dates (b - a), floored at 0 by callers
  * that need non-negative elapsed time.

@@ -148,6 +148,13 @@ async function main() {
     assert.equal(missing.stdout, "");
     assert.match(missing.stderr, /Memory not found/);
     assert.equal(snapshot(cliVault), beforeShow, "show changed the vault");
+    const badDate = spawnSync(process.execPath, [
+      CLI, "recall", "smoke beacon", "--as-of", "2025-02-29", "--reinforce", "--dir", cliVault,
+    ], { encoding: "utf8", timeout: 15_000, windowsHide: true });
+    assert.equal(badDate.status, 1);
+    assert.equal(badDate.stdout, "");
+    assert.match(badDate.stderr, /YYYY-MM-DD/);
+    assert.equal(snapshot(cliVault), beforeShow, "Invalid recall date changed the vault");
     const filtered = ["search", "smoke beacon", "--json", "--dir", cliVault, "--tier", "semantic"];
     assert.deepEqual(decode(cli([...filtered, "--hybrid"])), [], "Hybrid fallback ignored --tier");
     const context = Context.parse(decode(cli([
@@ -233,6 +240,11 @@ async function main() {
       });
       const id = /as ([A-Za-z0-9_-]+) in /.exec(remembered)?.[1];
       assert.ok(id, "MCP remember omitted its memory ID");
+      const invalidDate = ToolResult.parse(await client.callTool({
+        name: "engram_recall", arguments: { query: "MCP smoke memory", as_of: "oops" },
+      }, undefined, { timeout: 5_000 }));
+      assert.equal(invalidDate.isError, true);
+      assert.match(invalidDate.content[0]?.text ?? "", /YYYY-MM-DD/);
       const recalled = await callTool(client, "engram_recall", { query: "MCP smoke memory" });
       assert.ok(recalled.includes("MCP smoke memory") && recalled.includes(id));
       assert.match(await callTool(client, "engram_context", {

@@ -37,6 +37,7 @@ export interface RecallOptions {
 
 export function recall(vault: Vault, query: string, options: RecallOptions = {}, clock: Date = new Date()): RecallHit[] {
   const now = options.asOf ?? clock;
+  if (!Number.isFinite(now.getTime())) throw new RangeError("Recall requires a valid date.");
   const limit = options.limit ?? 10;
   const raw = searchCandidates(vault, query, {
     tier: options.tier, limit: limit * 3, includeDeprecated: options.includeDeprecated,

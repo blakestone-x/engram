@@ -3,6 +3,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { parseCalendarDate } from "./dates.js";
 import { doctor } from "./doctor.js";
 import { packContext } from "./context.js";
 import { search } from "./search.js";
@@ -89,6 +90,22 @@ describe("scope / namespacing", () => {
     expect(prior.map((h) => h.id)).toEqual(["blocked-0", "blocked-2"]);
     expect(recall(v, "quartz", { ...opts, includeExpired: true }, now).map((h) => h.id))
       .toEqual(prior.map((h) => h.id));
+  });
+});
+
+describe("recall dates", () => {
+  it("accepts a real UTC calendar day without rolling over or dropping a suffix", () => {
+    expect(parseCalendarDate("2024-02-29")?.toISOString()).toBe("2024-02-29T00:00:00.000Z");
+    for (const bad of ["", "oops", "2025-02-29", "2026-04-31", "2026-01-01extra"]) {
+      expect(parseCalendarDate(bad)).toBeUndefined();
+    }
+  });
+
+  it("never reinforces a result with an invalid evaluation clock", () => {
+    const v = makeTempVault();
+    const note = addMemory(v, { title: "Beacon", tier: "working" });
+    expect(() => recall(v, "beacon", { asOf: new Date(NaN), reinforce: true })).toThrow(RangeError);
+    expect(note.frontmatter.strength).toBe(0);
   });
 });
 

@@ -22,6 +22,7 @@ import {
   findVaultRoot,
   openVault,
   packContext,
+  parseCalendarDate,
   recall,
   reinforce,
   vaultStats,
@@ -75,7 +76,10 @@ async function main(): Promise<void> {
       scope: z.string().optional().describe("Namespace to recall within (plus global/unscoped memories)."),
     },
     async ({ query, limit, as_of, scope }) => {
-      const asOf = as_of ? new Date(`${as_of.slice(0, 10)}T00:00:00Z`) : undefined;
+      const asOf = parseCalendarDate(as_of);
+      if (as_of !== undefined && !asOf) {
+        return { isError: true, content: [{ type: "text", text: "as_of requires a valid date (YYYY-MM-DD)." }] };
+      }
       const hits = recall(vault, query, { limit: limit ?? 8, asOf, scope });
       if (hits.length === 0) return { content: [{ type: "text", text: `No matches for "${query}".` }] };
       const lines = hits.map(

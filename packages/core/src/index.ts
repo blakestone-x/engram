@@ -32,7 +32,7 @@ export {
 export { parseFrontmatter, serializeMemory, serialize, generateId, frontmatterFromInput } from "./frontmatter.js";
 
 // Dates & tokens (useful to consumers building their own tooling)
-export { today, nowISO, daysBetween, elapsedDays } from "./dates.js";
+export { today, nowISO, parseCalendarDate, daysBetween, elapsedDays } from "./dates.js";
 export { tokenize, jaccard } from "./tokens.js";
 
 // Privacy

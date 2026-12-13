@@ -28,6 +28,7 @@ import {
   loadEnv,
   openVault,
   packContext,
+  parseCalendarDate,
   recall,
   reinforce,
   runConsolidation,
@@ -223,8 +224,9 @@ program
   .option("--json", "output JSON")
   .option("-d, --dir <dir>", "vault directory")
   .action((query: string[], opts) => {
+    const asOf = parseCalendarDate(opts.asOf);
+    if (opts.asOf !== undefined && !asOf) return program.error("--as-of requires a valid date (YYYY-MM-DD).");
     const vault = resolveVault(opts.dir);
-    const asOf = opts.asOf ? new Date(`${String(opts.asOf).slice(0, 10)}T00:00:00Z`) : undefined;
     const hits = recall(vault, query.join(" "), {
       limit: Number(opts.limit),
       asOf,
