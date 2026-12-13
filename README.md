@@ -60,7 +60,7 @@ Recall prints each memory's ID alongside its score, tier, retention, and reinfor
 
 When building a prompt, `engram context "customer email" --budget 100 --strict-budget` skips oversized entries and tries shorter matches. By default the first result can exceed the budget. Strict mode counts the complete Markdown block, including the header and any `--body` excerpts, at roughly four characters per token. This is an estimate, not a model tokenizer. Standard output contains only the block, or nothing if no entry fits (the reason goes to stderr). Use `--json` for the text, estimate and dropped count.
 
-To reinforce a useful memory, run `node packages/cli/dist/index.js reinforce <memory-id> --dir ../agent-memory`.
+To reinforce a useful memory, run `node packages/cli/dist/index.js reinforce <memory-id> --dir ../agent-memory`. You can pass multiple IDs or vault-relative paths. Each memory gains strength once per command, even if repeated. If any target is missing or its ID belongs to multiple files, the command exits with status 1 before writing.
 
 Keep using `--dir` from the clone. From elsewhere, use the absolute path to the built CLI. Each command can also discover the nearest vault above its working directory. The `engram` shorthand in the detailed documentation refers to this CLI.
 

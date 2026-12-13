@@ -170,7 +170,16 @@ async function main() {
     assert.equal(tooSmall.status, 0);
     assert.equal(tooSmall.stdout, "");
     assert.match(tooSmall.stderr, /No memories fit/);
-    cli(["reinforce", hit.id, "--dir", cliVault]);
+    const beforeReinforce = snapshot(cliVault);
+    const missingTarget = spawnSync(process.execPath, [CLI, "reinforce", hit.id, "missing", "--dir", cliVault], {
+      encoding: "utf8", timeout: 15_000, windowsHide: true,
+    });
+    assert.equal(missingTarget.status, 1);
+    assert.equal(missingTarget.stdout, "");
+    assert.match(missingTarget.stderr, /Memory not found at argument 2/);
+    assert.equal(snapshot(cliVault), beforeReinforce, "Missing target caused partial reinforcement");
+    const output = cli(["reinforce", hit.id, shown.path, hit.id, "--dir", cliVault]);
+    assert.equal(output.trim().split("\n").length, 1);
     const after = Recall.parse(decode(cli(["recall", "smoke beacon", "--json", "--dir", cliVault])));
     assert.equal(after.find((entry) => entry.id === hit.id)?.strength, hit.strength + 1);
     console.log("CLI init, write, recall, show, context, and reinforcement passed");
@@ -202,6 +211,13 @@ async function main() {
     assert.ok(goodBundle.includes(hit.id));
     cpSync(join(cliVault, shown.path), join(cliVault, "semantic", "copy.md"));
     const beforeExport = snapshot(cliVault);
+    const ambiguous = spawnSync(process.execPath, [CLI, "reinforce", derived.path, hit.id, "--dir", cliVault], {
+      encoding: "utf8", timeout: 15_000, windowsHide: true,
+    });
+    assert.equal(ambiguous.status, 1);
+    assert.equal(ambiguous.stdout, "");
+    assert.match(ambiguous.stderr, /duplicate memory ID.*engram doctor/);
+    assert.equal(snapshot(cliVault), beforeExport, "Ambiguous target caused partial reinforcement");
     for (const flags of [[], ["--out", backup]]) {
       const failed = spawnSync(process.execPath, [CLI, "export", "--dir", cliVault, ...flags], {
         encoding: "utf8", timeout: 15_000, windowsHide: true,

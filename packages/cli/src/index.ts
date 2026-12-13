@@ -279,13 +279,26 @@ program
 
 program
   .command("reinforce")
-  .argument("<ids...>", "memory ids to reinforce")
+  .argument("<ids...>", "memory IDs or vault-relative paths to reinforce once each")
   .description("Bump strength and reset the decay clock (spaced repetition)")
   .option("-d, --dir <dir>", "vault directory")
   .action((ids: string[], opts) => {
     const vault = resolveVault(opts.dir);
-    const updated = reinforce(vault, ids);
-    if (updated.length === 0) return console.log(pc.yellow("No matching memories."));
+    // Resolve the whole batch before writing, including aliases for the same note.
+    const targets = new Set<string>();
+    for (const [index, key] of ids.entries()) {
+      const memory = getMemory(vault, key);
+      if (!memory) return program.error(`Memory not found at argument ${index + 1}. Nothing reinforced.`);
+      targets.add(memory.frontmatter.id);
+    }
+    // The lookup cache holds only one file per ID. Don't silently pick a copy.
+    const seen = new Set<string>();
+    for (const { frontmatter: { id } } of listMemories(vault)) {
+      if (!targets.has(id)) continue;
+      if (seen.has(id)) return program.error("Cannot reinforce a duplicate memory ID. Run engram doctor. Nothing reinforced.");
+      seen.add(id);
+    }
+    const updated = reinforce(vault, [...targets]);
     for (const m of updated) {
       console.log(pc.green(`Reinforced ${m.frontmatter.id}  ${pc.bold(m.frontmatter.title)}  → strength ${m.frontmatter.strength}`));
     }
