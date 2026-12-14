@@ -126,7 +126,10 @@ program
 program
   .command("add")
   .description("Add a memory")
-  .requiredOption("-t, --title <title>", "memory title")
+  .requiredOption("-t, --title <title>", "non-blank memory title", (title: string) => {
+    if (!title.trim()) return program.error("--title cannot be blank.");
+    return title;
+  })
   .addOption(new Option("--tier <tier>", "memory tier").choices(TIERS).default("working"))
   .option("--type <type>", "note | fact | decision | error | reference | observation", "note")
   .option("-i, --importance <n>", "importance (integer 1-10)", parseImportance, 5)

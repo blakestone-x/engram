@@ -147,6 +147,16 @@ async function main() {
       assert.match(invalidTier.stderr, /--tier.*semantic/);
       assert.equal(snapshot(cliVault), beforeShow, "Invalid tier changed the vault");
     }
+    // An empty title used to come back as the generated filename on read.
+    for (const title of ["", " \t "]) {
+      const invalid = spawnSync(process.execPath, [
+        CLI, "add", "--dir", cliVault, "-t", title, "--body", "Blank title probe",
+      ], { encoding: "utf8", timeout: 15_000, windowsHide: true });
+      assert.equal(invalid.status, 1);
+      assert.equal(invalid.stdout, "");
+      assert.match(invalid.stderr, /--title.*blank/);
+      assert.equal(snapshot(cliVault), beforeShow, "Blank title changed the vault");
+    }
     // Rounding 7.5 to 8 would silently pin the new note.
     for (const value of ["7.5", "0", "11", "urgent", "0x9", "1e1", ""]) {
       const invalid = spawnSync(process.execPath, [
