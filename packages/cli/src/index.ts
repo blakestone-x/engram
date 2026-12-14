@@ -47,12 +47,14 @@ import {
 
 const program = new Command();
 
-function parseLimit(value: string): number {
-  const limit = Number(value);
-  if (!/^[0-9]+$/.test(value) || !Number.isSafeInteger(limit)) {
-    return program.error("--limit requires a non-negative decimal integer no larger than " + Number.MAX_SAFE_INTEGER + ".");
-  }
-  return limit;
+function parseCount(option: "--limit" | "--budget") {
+  return (value: string): number => {
+    const count = Number(value);
+    if (!/^[0-9]+$/.test(value) || !Number.isSafeInteger(count)) {
+      return program.error(`${option} requires a non-negative decimal integer no larger than ${Number.MAX_SAFE_INTEGER}.`);
+    }
+    return count;
+  };
 }
 
 function resolveVault(dir?: string, withEnv = true): Vault {
@@ -205,7 +207,7 @@ program
   .addOption(new Option("--tier <tier>", "filter by tier").choices(TIERS))
   .option("--type <type>", "filter by type")
   .option("--status <status>", "filter by status")
-  .option("--limit <n>", "max results (non-negative integer)", parseLimit, 10)
+  .option("--limit <n>", "max results (non-negative integer)", parseCount("--limit"), 10)
   .option("--hybrid", "fuse lexical BM25 with embedding similarity (requires an embedding provider)")
   .option("--json", "output JSON")
   .option("-d, --dir <dir>", "vault directory")
@@ -226,7 +228,7 @@ program
   .command("recall")
   .argument("<query...>", "query terms")
   .description("Agent-facing retrieval: relevance blended with retention and reinforcement")
-  .option("--limit <n>", "max results (non-negative integer)", parseLimit, 10)
+  .option("--limit <n>", "max results (non-negative integer)", parseCount("--limit"), 10)
   .option("--as-of <date>", "evaluate memory as of a past date (YYYY-MM-DD)")
   .option("--include-deprecated", "include deprecated/superseded memories")
   .option("--scope <scope>", "restrict to a namespace (plus global/unscoped memories)")
@@ -256,7 +258,7 @@ program
   .command("context")
   .argument("<query...>", "query terms")
   .description("Pack a token-budgeted block of the most relevant memories for prompt injection")
-  .option("--budget <n>", "approximate token budget", "1500")
+  .option("--budget <n>", "approximate token budget (non-negative integer)", parseCount("--budget"), 1500)
   .option("--strict-budget", "skip entries that exceed the estimated budget; emit only Markdown on stdout unless --json")
   .addOption(new Option("--tier <tier>", "restrict to one tier").choices(TIERS))
   .option("--scope <scope>", "restrict to a namespace (plus global/unscoped memories)")
@@ -264,13 +266,9 @@ program
   .option("--json", "output JSON (text + used + tokensEstimate)")
   .option("-d, --dir <dir>", "vault directory")
   .action((query: string[], opts) => {
-    const budget = Number(opts.budget);
-    if (opts.strictBudget && (!Number.isSafeInteger(budget) || budget < 0 || !opts.budget.trim())) {
-      return program.error("--budget must be a non-negative integer with --strict-budget.");
-    }
     const vault = resolveVault(opts.dir);
     const pack = packContext(vault, query.join(" "), {
-      budget,
+      budget: opts.budget,
       strictBudget: Boolean(opts.strictBudget),
       tier: opts.tier as Tier | undefined,
       scope: opts.scope,

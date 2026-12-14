@@ -194,6 +194,18 @@ async function main() {
     assert.ok(context.used.some((entry) => entry.id === hit.id));
     const strict = ["context", "smoke beacon", "--strict-budget", "--dir", cliVault];
     assert.equal(cli([...strict, "--budget", "300"]), context.text, "Strict stdout must be just the block");
+    for (const args of [
+      ["--budget", "1k"], ["--budget", "-1"], ["--budget", "1.5"],
+      ["--budget", "9007199254740992"], ["--strict-budget", "--budget", "0x20"],
+    ]) {
+      const invalid = spawnSync(process.execPath, [CLI, "context", "smoke beacon", ...args, "--json", "--dir", cliVault], {
+        encoding: "utf8", timeout: 15_000, windowsHide: true,
+      });
+      assert.equal(invalid.status, 1);
+      assert.equal(invalid.stdout, "");
+      assert.match(invalid.stderr, /--budget requires/);
+    }
+    assert.equal(cli([...strict, "--budget", "0"]), "");
     const tooSmall = spawnSync(process.execPath, [CLI, ...strict, "--budget", "1"], {
       encoding: "utf8", timeout: 15_000, windowsHide: true,
     });
