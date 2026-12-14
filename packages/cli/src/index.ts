@@ -14,6 +14,7 @@ import pc from "picocolors";
 import Table from "cli-table3";
 import {
   addMemory,
+  addMemoryWithResult,
   buildIndex,
   buildVectors,
   checkUnindexed,
@@ -139,11 +140,12 @@ program
   .option("--scope <scope>", "multi-agent namespace (agent/project/user)")
   .option("--author <author>", "who is writing this (provenance)")
   .option("--visibility <v>", "private | shared | global")
+  .option("--json", "output the memory ID, relative path, and whether it was newly created")
   .option("-d, --dir <dir>", "vault directory")
   .action((opts) => {
     const vault = resolveVault(opts.dir);
     const body = opts.body === "-" ? readStdin() : opts.body ?? "";
-    const memory = addMemory(vault, {
+    const { memory, created } = addMemoryWithResult(vault, {
       title: opts.title,
       tier: opts.tier as Tier,
       type: opts.type,
@@ -155,7 +157,12 @@ program
       author: opts.author,
       visibility: opts.visibility,
     });
-    console.log(pc.green(`Added ${pc.bold(memory.frontmatter.id)}  ${memory.path}`));
+    const id = memory.frontmatter.id;
+    if (opts.json) {
+      console.log(JSON.stringify({ id, path: memory.path, created }));
+    } else {
+      console.log(pc.green(`${created ? "Added" : "Matched existing"} ${pc.bold(id)}  ${memory.path}`));
+    }
   });
 
 program

@@ -100,6 +100,14 @@ export function writeMemory(vault: Vault, memory: Memory): void {
  *   retires the old one without deleting it (non-lossy).
  */
 export function addMemory(vault: Vault, input: MemoryInput): Memory {
+  return addMemoryWithResult(vault, input).memory;
+}
+
+/** Report the dedup decision at write time, without a second lookup. */
+export function addMemoryWithResult(
+  vault: Vault,
+  input: MemoryInput,
+): { memory: Memory; created: boolean } {
   const body = scrub(input.body ?? "", vault.config).text;
   // Match how frontmatter is read back on the next CLI invocation.
   const scope = input.scope?.trim() || undefined;
@@ -111,7 +119,10 @@ export function addMemory(vault: Vault, input: MemoryInput): Memory {
         m.frontmatter.scope === scope && m.frontmatter.visibility === input.visibility &&
         contentHash(m.frontmatter.title, m.body) === hash,
     );
-    if (dup) return reinforce(vault, [dup.frontmatter.id], "dedup")[0] ?? dup;
+    if (dup) {
+      const memory = reinforce(vault, [dup.frontmatter.id], "dedup")[0] ?? dup;
+      return { memory, created: false };
+    }
   }
 
   const frontmatter = frontmatterFromInput({ ...input, scope });
@@ -128,7 +139,7 @@ export function addMemory(vault: Vault, input: MemoryInput): Memory {
       target.frontmatter.last_reviewed = today();
     });
   }
-  return memory;
+  return { memory, created: true };
 }
 
 /** Load a memory, apply a mutator, and write it back. Returns the new state. */

@@ -20,6 +20,7 @@ export {
   listMemories,
   getMemory,
   addMemory,
+  addMemoryWithResult,
   writeMemory,
   updateMemory,
   reinforce,

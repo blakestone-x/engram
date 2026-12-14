@@ -131,6 +131,18 @@ async function main() {
     assert.equal(empty.total, 0);
     assert.equal(empty.avgRetention, 0);
     assert.equal(empty.decayingSoon, 0);
+    const receiptDir = join(temporaryRoot, "empty");
+    const addArgs = ["add", "--dir", receiptDir, "--title", "Receipt", "--body", "Example", "--json"];
+    const receipt = z.object({ id: z.string(), path: z.string(), created: z.boolean() }).strict();
+    const first = receipt.parse(decode(cli(addArgs)));
+    assert.equal(first.created, true);
+    assert.match(first.path, /^working\//);
+    assert.deepEqual(decode(cli([...addArgs, "--tier", "semantic"])), { ...first, created: false });
+    assert.equal(status(receiptDir).total, 1);
+    const other = receipt.parse(decode(cli([...addArgs, "--scope", "other"])));
+    assert.equal(other.created, true);
+    assert.notEqual(other.id, first.id);
+    assert.equal(cli(["show", first.id, "--dir", receiptDir]), readFileSync(join(receiptDir, first.path), "utf8"));
     cli([
       "add", "--dir", cliVault, "--title", "Smoke beacon memory",
       "--tier", "episodic", "--importance", "6",
