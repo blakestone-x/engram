@@ -62,6 +62,8 @@ Use `--tier` with `add`, `search`, or `context`: `working` (the default for new 
 
 If an older `add` saved a note in a misspelled folder, run `engram doctor --check-unindexed --dir ../agent-memory`. This separate read-only scan looks for visible `.md` files outside the four tier folders with an explicit YAML ID, title, and unknown tier. It skips hidden paths, symlinks and malformed frontmatter. It lists quoted relative paths and flags IDs shared with other candidates or notes in tier folders. It does not print note text. Candidates or unreadable paths cause exit status 1. Resolve duplicate IDs first, then correct the tier and move the note into the matching folder without overwriting another file. Run ordinary `engram doctor` afterward.
 
+Use `engram status --json --dir ../agent-memory` for a read-only inventory across all scopes. It returns `total`, counts by tier and status (`byTier`, `byStatus`), `avgRetention` as a fraction, and `decayingSoon`. It omits the vault path and individual memories. Leave off `--json` to see recently reinforced titles in the dashboard.
+
 Both `search` and `recall` accept `--limit <n>` (default 10). Use a non-negative whole number. Zero returns no matches. Invalid limits exit with status 1 before any memories can be reinforced.
 
 Recall prints each memory's ID alongside its score, tier, retention, and reinforcement count. Use `show <memory-id>` to read the original Markdown without changing the memory. You can also pass a vault-relative Markdown path. Add `--json` for the relative `path`, parsed `frontmatter`, and `body`. A missing memory exits with status 1.

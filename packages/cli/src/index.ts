@@ -408,10 +408,16 @@ program
 program
   .command("status")
   .description("Vault dashboard")
+  .option("--json", "output aggregate statistics without paths or individual memories")
   .option("-d, --dir <dir>", "vault directory")
   .action((opts) => {
     const vault = resolveVault(opts.dir);
     const stats = vaultStats(vault);
+    if (opts.json) {
+      const { total, byTier, byStatus, avgRetention, decayingSoon } = stats;
+      console.log(JSON.stringify({ total, byTier, byStatus, avgRetention, decayingSoon }, null, 2));
+      return;
+    }
     console.log(pc.bold(`\n  Engram · ${vault.root}\n`));
 
     const tierTable = new Table({

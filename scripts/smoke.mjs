@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { z } from "zod";
-import { addMemory, createServer, openVault } from "@engram/core";
+import { addMemory, createServer, initVault, openVault } from "@engram/core";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CLI = join(ROOT, "packages", "cli", "dist", "index.js");
@@ -121,6 +121,16 @@ async function main() {
     cpSync(FIXTURE, panelVault, { recursive: true });
 
     cli(["init", cliVault]);
+    const inventory = z.object({
+      total: z.number(), byTier: z.record(z.string(), z.number()),
+      byStatus: z.record(z.string(), z.number()),
+      avgRetention: z.number().min(0).max(1), decayingSoon: z.number(),
+    }).strict();
+    const status = (dir = cliVault) => inventory.parse(decode(cli(["status", "--json", "--dir", dir])));
+    const empty = status(initVault(join(temporaryRoot, "empty")).root);
+    assert.equal(empty.total, 0);
+    assert.equal(empty.avgRetention, 0);
+    assert.equal(empty.decayingSoon, 0);
     cli([
       "add", "--dir", cliVault, "--title", "Smoke beacon memory",
       "--tier", "episodic", "--importance", "6",
@@ -252,6 +262,16 @@ async function main() {
       title: "Beacon review", tier: "semantic",
       links: [{ rel: "informed_by", to: shown.path }, { rel: "related", to: "absent" }],
     });
+    const beforeStatus = snapshot(cliVault);
+    const counts = status();
+    assert.equal(counts.total, 3);
+    assert.equal(counts.byTier.episodic, 1);
+    assert.equal(counts.byTier.semantic, 2);
+    assert.equal(counts.byStatus.active, 3);
+    assert.ok(cli(["status", "--dir", cliVault]).includes(hit.title));
+    assert.equal(snapshot(cliVault), beforeStatus, "status changed the vault");
+    console.log("CLI aggregate status and human dashboard passed");
+
     const beforeLinks = snapshot(cliVault);
     const links = decode(cli(["links", derived.path, "--json", "--dir", cliVault]));
     assert.deepEqual(links, {
