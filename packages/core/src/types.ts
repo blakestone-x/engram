@@ -203,6 +203,8 @@ export interface ConsolidationRunSummary {
 // ----------------------------------------------------------------------------
 
 export interface SearchOptions {
+  /** Include this namespace plus global and unscoped memories. */
+  scope?: string;
   tier?: Tier;
   type?: string;
   status?: MemoryStatus;
@@ -244,6 +246,8 @@ export interface IndexFile {
 }
 
 export interface IndexedDoc {
+  scope?: string;
+  visibility?: Visibility;
   id: string;
   path: string;
   title: string;

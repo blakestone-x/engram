@@ -23,7 +23,7 @@ Out of scope:
 ## Trust boundaries
 
 - Vault contents are plaintext. Body redaction uses a limited set of regular expressions. Titles, summaries, other frontmatter, imports, and direct file edits are not comprehensively scrubbed.
-- `scope`, `author`, and `visibility` are caller-supplied metadata. Scope filters on recall/context are not authorization; unscoped queries can see all memories and other tool surfaces are vault-wide.
+- `scope`, `author`, and `visibility` are caller-supplied metadata. Scope filters on search/recall/context are not authorization; unscoped queries can see all memories and other tool surfaces are vault-wide.
 - Retrieved text may contain malicious instructions or incorrect claims. Agents should treat it as untrusted data and retain their own tool policy and approval boundaries.
 - Use separate vaults and operating-system permissions for mutually untrusted users or agents. Coordinate concurrent writers and maintenance; multi-file operations are not transactions.
 

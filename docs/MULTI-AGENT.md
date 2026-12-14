@@ -25,11 +25,11 @@ Any process with access to the vault can read its markdown or make an unscoped r
 
 | Surface | Scope behavior |
 |---|---|
-| Core `recall` and `packContext` | Optional scope filter |
-| CLI `recall` and `context` | Optional `--scope` |
+| Core `search`, `semanticSearch`, `recall`, and `packContext` | Optional scope filter |
+| CLI `search` (including `--hybrid`), `recall`, and `context` | Optional `--scope` |
 | MCP `engram_context` and `engram_recall` | Optional `scope` |
 | CLI `add` and MCP `engram_remember` | Write scope, author, and visibility metadata |
-| CLI `search`, HTTP API, and panel | No scope filter |
+| HTTP API and panel | No scope filter |
 | Reinforcement and statistics | Reinforce by ID or report the whole vault; no scope argument |
 
 From the built repository root:

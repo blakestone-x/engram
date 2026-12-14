@@ -39,6 +39,17 @@ describe("scope / namespacing", () => {
     expect(ids).not.toContain(b.frontmatter.id); // other agent's private memory excluded
   });
 
+  it("filters by scope before the lexical cutoff, including with an explicit status", () => {
+    const v = makeTempVault();
+    addMemory(v, { title: "Quartz quartz", tier: "working", body: "quartz", scope: "blue" });
+    addMemory(v, { title: "Local", tier: "working", body: "quartz", scope: "red" });
+    addMemory(v, { title: "Shared", tier: "working", body: "quartz", scope: "blue", visibility: "global" });
+    addMemory(v, { title: "Legacy", tier: "working", body: "quartz" });
+    expect(search(v, "quartz", { limit: 1 })[0]?.title).toBe("Quartz quartz");
+    const hits = search(v, "quartz", { scope: "red", status: "active", limit: 3 });
+    expect(hits.map((hit) => hit.title).sort()).toEqual(["Legacy", "Local", "Shared"]);
+  });
+
   it("reinforces identical content only in the namespace that added it", () => {
     const v = makeTempVault();
     const note = { title: "Water orchids", body: "Only on Sundays", tier: "working" as const };

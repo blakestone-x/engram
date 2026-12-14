@@ -64,6 +64,8 @@ If an older `add` saved a note in a misspelled folder, run `engram doctor --chec
 
 Use `engram status --json --dir ../agent-memory` for a read-only inventory across all scopes. It returns `total`, counts by tier and status (`byTier`, `byStatus`), `avgRetention` as a fraction, and `decayingSoon`. It omits the vault path and individual memories. Leave off `--json` to see recently reinforced titles in the dashboard.
 
+Use `engram search "checkout timeout" --scope billing --dir ../agent-memory` to search billing notes plus global and unscoped notes. The filter applies before the result limit, including with `--hybrid`. Omit `--scope` to search across namespaces.
+
 Both `search` and `recall` accept `--limit <n>` (default 10). Use a non-negative whole number. Zero returns no matches. Invalid limits exit with status 1 before any memories can be reinforced.
 
 Recall prints each memory's ID alongside its score, tier, retention, and reinforcement count. Use `show <memory-id>` to read the original Markdown without changing the memory. You can also pass a vault-relative Markdown path. Add `--json` for the relative `path`, parsed `frontmatter`, and `body`. A missing memory exits with status 1.
@@ -196,7 +198,7 @@ Optional hybrid search is available through `engram search --hybrid` after confi
 ## Current boundaries
 
 - **Pre-1.0:** this is an inspectable local memory engine, not a hosted or multi-tenant service. There is no authentication, cloud sync, or telemetry.
-- **Trusted agents:** `scope` filters recall/context when supplied. An unscoped query sees all scopes; stats, reinforcement, search, and the panel are not scoped authorization surfaces. Use separate vaults and OS permissions when isolation matters. [Multi-agent behavior](docs/MULTI-AGENT.md).
+- **Trusted agents:** `scope` filters search/recall/context when supplied. An unscoped query sees all scopes; stats, reinforcement, and the panel are not scoped authorization surfaces. Use separate vaults and OS permissions when isolation matters. [Multi-agent behavior](docs/MULTI-AGENT.md).
 - **Plaintext:** write-time redaction applies to bodies submitted through `addMemory`. It is a limited pattern-based safety net, not encryption or a guarantee across metadata, imports, and hand edits. Keep credentials out of vaults. [Security policy](SECURITY.md).
 - **Concurrent writes:** individual memory writes use temporary files and rename. Multi-file operations are not transactions, and updates to the same memory can overwrite each other. Coordinate maintenance and shared writers.
 - **Evaluation:** automated tests and smoke checks verify implemented behavior. The repository does not establish retrieval-quality improvements on a public benchmark or a supported large-vault capacity.

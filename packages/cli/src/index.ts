@@ -216,6 +216,7 @@ program
   .argument("<query...>", "query terms")
   .description("BM25 search across the vault (add --hybrid to fuse with embeddings)")
   .addOption(new Option("--tier <tier>", "filter by tier").choices(TIERS))
+  .option("--scope <scope>", "restrict to a namespace (plus global/unscoped memories)")
   .option("--type <type>", "filter by type")
   .option("--status <status>", "filter by status")
   .option("--limit <n>", "max results (non-negative integer)", parseCount("--limit"), 10)
@@ -225,7 +226,7 @@ program
   .action(async (query: string[], opts) => {
     const vault = resolveVault(opts.dir);
     const q = query.join(" ");
-    const options = { tier: opts.tier, type: opts.type, status: opts.status, limit: opts.limit };
+    const options = { scope: opts.scope, tier: opts.tier, type: opts.type, status: opts.status, limit: opts.limit };
     const hits = opts.hybrid ? await semanticSearch(vault, q, options) : search(vault, q, options);
     if (opts.json) return console.log(JSON.stringify(hits, null, 2));
     if (hits.length === 0) return console.log(pc.dim("No matches."));

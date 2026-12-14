@@ -32,7 +32,7 @@ One line each, in roughly dependency order. The barrel is `src/index.ts`.
 | `recall.ts` | The agent-facing retrieval entry: BM25 blended with retention and reinforcement so recall returns the most useful memories rather than the most lexically similar. |
 | `context.ts` | `packContext` — token-budgeted retrieval that formats a compact markdown block of the top memories for prompt injection; `estimateTokens`. |
 | `embeddings.ts` | The optional semantic layer: an `EmbeddingProvider` interface, an OpenAI provider gated on `OPENAI_API_KEY`, vector build, cosine, and Reciprocal Rank Fusion of lexical and semantic ranks. No-op without a configured provider. |
-| `scope.ts` | Optional namespace filtering for recall/context; unscoped queries see every scope. This is not an authorization layer. |
+| `scope.ts` | Optional namespace filtering for search/recall/context; unscoped queries see every scope. This is not an authorization layer. |
 | `export.ts` | JSON-Lines memory export and import, with existing IDs skipped on import. Configuration and run logs are not included. |
 | `env.ts` | CLI loading of local environment files for opt-in embedding configuration. |
 | `stats.ts` | `vaultStats` — counts by tier and status, average retention, the decaying-soon count, and recently-reinforced memories. Feeds the CLI `status` and the panel overview. |

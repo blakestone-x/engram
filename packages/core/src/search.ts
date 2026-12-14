@@ -19,12 +19,13 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { randomBytes } from "node:crypto";
 import { dirname, join } from "node:path";
 import { ENGRAM_DIR } from "./config.js";
+import { inScope } from "./scope.js";
 import { analyze, tokenize } from "./tokens.js";
 import { appendRun } from "./vault.js";
 import { storeMemories, storeSignature } from "./store.js";
 import type { FieldStats, IndexedDoc, IndexFile, Memory, SearchHit, SearchOptions, Vault } from "./types.js";
 
-const INDEX_VERSION = 2;
+const INDEX_VERSION = 3; // Rebuild older entries lacking scope and visibility.
 const FIELDS = ["title", "summary", "body"] as const;
 type Field = (typeof FIELDS)[number];
 
@@ -64,6 +65,8 @@ function buildDoc(m: Memory, mtime: number, stem: boolean): IndexedDoc {
     tier: m.frontmatter.tier,
     type: m.frontmatter.type,
     status: m.frontmatter.status,
+    scope: m.frontmatter.scope,
+    visibility: m.frontmatter.visibility,
     mtime,
     fieldLen,
     tf,
@@ -196,9 +199,10 @@ function snippetFor(text: string, queryTerms: Set<string>, window = 30): string 
 
 /** Apply the same eligibility rules before ranking lexical and vector candidates. */
 export function matchesSearchFilters(
-  doc: Pick<IndexedDoc, "tier" | "type" | "status">,
+  doc: Pick<IndexedDoc, "tier" | "type" | "status" | "scope" | "visibility">,
   options: SearchOptions,
 ): boolean {
+  if (!inScope(doc, options.scope)) return false;
   if (options.tier && doc.tier !== options.tier) return false;
   if (options.type && doc.type !== options.type) return false;
   if (options.status) return doc.status === options.status;
