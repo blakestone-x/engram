@@ -56,6 +56,8 @@ node packages/cli/dist/index.js recall "customer email" --dir ../agent-memory
 node packages/cli/dist/index.js context "customer email" --budget 800 --dir ../agent-memory
 ```
 
+`add --importance` (or `-i`) takes a whole number from 1 to 10 and defaults to 5. By default, scores of 8 or higher protect the note from automatic deprecation. Invalid values stop the command before it writes a note.
+
 Use `--tier` with `add`, `search`, or `context`: `working` (the default for new notes), `episodic`, `semantic`, or `procedural`.
 
 If an older `add` saved a note in a misspelled folder, run `engram doctor --check-unindexed --dir ../agent-memory`. This separate read-only scan looks for visible `.md` files outside the four tier folders with an explicit YAML ID, title, and unknown tier. It skips hidden paths, symlinks and malformed frontmatter. It lists quoted relative paths and flags IDs shared with other candidates or notes in tier folders. It does not print note text. Candidates or unreadable paths cause exit status 1. Resolve duplicate IDs first, then correct the tier and move the note into the matching folder without overwriting another file. Run ordinary `engram doctor` afterward.

@@ -147,10 +147,21 @@ async function main() {
       assert.match(invalidTier.stderr, /--tier.*semantic/);
       assert.equal(snapshot(cliVault), beforeShow, "Invalid tier changed the vault");
     }
+    // Rounding 7.5 to 8 would silently pin the new note.
+    for (const value of ["7.5", "0", "11", "urgent", "0x9", "1e1", ""]) {
+      const invalid = spawnSync(process.execPath, [
+        CLI, "add", "--dir", cliVault, "--title", "Invalid importance", "-i", value,
+      ], { encoding: "utf8", timeout: 15_000, windowsHide: true });
+      assert.equal(invalid.status, 1);
+      assert.equal(invalid.stdout, "");
+      assert.match(invalid.stderr, /--importance requires.*1 to 10/);
+      assert.equal(snapshot(cliVault), beforeShow, "Invalid importance changed the vault");
+    }
     const shown = z.object({
-      path: z.string(), frontmatter: z.object({ id: z.string() }), body: z.string(),
+      path: z.string(), frontmatter: z.object({ id: z.string(), importance: z.number() }), body: z.string(),
     }).strict().parse(decode(cli(["show", hit.id, "--json", "--dir", cliVault])));
     assert.equal(shown.frontmatter.id, hit.id);
+    assert.equal(shown.frontmatter.importance, 6);
     assert.match(shown.body, /survives recall and reinforcement/);
     const original = readFileSync(join(cliVault, shown.path), "utf8");
     for (const key of [hit.id, shown.path]) {

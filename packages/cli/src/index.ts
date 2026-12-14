@@ -57,6 +57,14 @@ function parseCount(option: "--limit" | "--budget") {
   };
 }
 
+function parseImportance(value: string): number {
+  const importance = Number(value);
+  if (!/^[0-9]+$/.test(value) || importance < 1 || importance > 10) {
+    return program.error("--importance requires a decimal integer from 1 to 10.");
+  }
+  return importance;
+}
+
 function resolveVault(dir?: string, withEnv = true): Vault {
   const root = dir ? resolve(dir) : findVaultRoot();
   if (!root) {
@@ -121,7 +129,7 @@ program
   .requiredOption("-t, --title <title>", "memory title")
   .addOption(new Option("--tier <tier>", "memory tier").choices(TIERS).default("working"))
   .option("--type <type>", "note | fact | decision | error | reference | observation", "note")
-  .option("-i, --importance <n>", "importance 1-10", "5")
+  .option("-i, --importance <n>", "importance (integer 1-10)", parseImportance, 5)
   .option("--tags <tags>", "comma-separated tags")
   .option("-s, --summary <summary>", "one-line summary")
   .option("-b, --body <body>", "memory body, or '-' to read stdin")
@@ -136,7 +144,7 @@ program
       title: opts.title,
       tier: opts.tier as Tier,
       type: opts.type,
-      importance: Number(opts.importance),
+      importance: opts.importance,
       tags: opts.tags ? String(opts.tags).split(",").map((s: string) => s.trim()) : [],
       summary: opts.summary,
       body,
