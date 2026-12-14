@@ -83,6 +83,7 @@ export {
 } from "./embeddings.js";
 
 // Stats, graph, doctor
+export { checkUnindexed } from "./unindexed.js";
 export { vaultStats } from "./stats.js";
 export { buildGraph } from "./graph.js";
 export { doctor, type DoctorReport, type DoctorIssue } from "./doctor.js";

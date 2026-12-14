@@ -54,7 +54,7 @@ function asDateString(value: unknown, fallback: string): string {
 }
 
 /** Coerce an id-like value to a string (YAML may parse all-digit ids as numbers). */
-function asId(value: unknown): string | null {
+export function asId(value: unknown): string | null {
   if (typeof value === "string" && value.trim()) return value.trim();
   if (typeof value === "number" && Number.isFinite(value)) return String(value);
   return null;

@@ -16,6 +16,7 @@ import {
   addMemory,
   buildIndex,
   buildVectors,
+  checkUnindexed,
   createServer,
   doctor,
   exportJsonl,
@@ -54,14 +55,14 @@ function parseLimit(value: string): number {
   return limit;
 }
 
-function resolveVault(dir?: string): Vault {
+function resolveVault(dir?: string, withEnv = true): Vault {
   const root = dir ? resolve(dir) : findVaultRoot();
   if (!root) {
     console.error(pc.red("No Engram vault found. Run `engram init` here first."));
     process.exit(1);
   }
   // Load a .env (vault root, then cwd) so an embedding key need not be exported.
-  loadEnv(root, process.cwd());
+  if (withEnv) loadEnv(root, process.cwd());
   return openVault(root);
 }
 
@@ -490,12 +491,14 @@ program
 
 program
   .command("doctor")
+  .option("--check-unindexed", "scan instead for notes filed outside the tier folders with an unknown tier")
   .description("Check vault integrity (exits non-zero on errors)")
   .option("-d, --dir <dir>", "vault directory")
   .action((opts) => {
-    const vault = resolveVault(opts.dir);
-    const report = doctor(vault);
-    console.log(`Checked ${pc.bold(String(report.checked))} memories.`);
+    const vault = resolveVault(opts.dir, !opts.checkUnindexed);
+    const report = opts.checkUnindexed ? checkUnindexed(vault) : doctor(vault);
+    const unit = opts.checkUnindexed ? "Markdown files" : "memories";
+    console.log(`Checked ${pc.bold(String(report.checked))} ${unit}.`);
     for (const issue of report.issues) {
       const tag = issue.level === "error" ? pc.red("error") : pc.yellow("warn ");
       console.log(`  ${tag} ${pc.dim(issue.memory)}  ${issue.message}`);
