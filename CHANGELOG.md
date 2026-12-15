@@ -17,6 +17,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- JSONL imports keep both notes when different IDs generate the same filename, including collisions with existing files.
 - `engram search --status` now rejects empty and unknown values instead of silently dropping the filter or returning no matches.
 - `engram promote` now exits with status 1 for missing targets and refuses to promote one of several files sharing an ID.
 

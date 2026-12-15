@@ -9,6 +9,7 @@
  * plus `body`.
  */
 
+import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { coerceFrontmatter } from "./frontmatter.js";
 import { getMemory, listMemories, slugify, writeMemory } from "./vault.js";
@@ -55,6 +56,8 @@ export interface ImportResult {
  */
 export function importJsonl(vault: Vault, jsonl: string, options: { dryRun?: boolean } = {}): ImportResult {
   const pending = new Map<string, Memory>();
+  const pathKey = (path: string) => path.normalize().toLowerCase();
+  const reserved = new Set(listMemories(vault).map(memory => pathKey(memory.path)));
   let skipped = 0;
   for (const [index, line] of jsonl.split("\n").entries()) {
     const trimmed = line.trim();
@@ -82,7 +85,15 @@ export function importJsonl(vault: Vault, jsonl: string, options: { dryRun?: boo
       skipped += 1;
       continue;
     }
-    const rel = `${frontmatter.tier}/${slugify(frontmatter.title)}-${frontmatter.id}.md`;
+    // Distinct title/ID splits can produce the same filename. Reserve paths
+    // portably within the batch and respect even unindexed entries on disk.
+    const stem = `${frontmatter.tier}/${slugify(frontmatter.title)}-${frontmatter.id}`;
+    let rel = `${stem}.md`;
+    let suffix = 2;
+    while (reserved.has(pathKey(rel)) || lstatSync(join(vault.root, rel), { throwIfNoEntry: false })) {
+      rel = `${stem}-${suffix++}.md`;
+    }
+    reserved.add(pathKey(rel));
     pending.set(frontmatter.id, { frontmatter, body, path: rel, absPath: join(vault.root, rel) });
   }
   if (!options.dryRun) {

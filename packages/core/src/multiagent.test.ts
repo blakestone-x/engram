@@ -1,11 +1,12 @@
 /** v0.3 tests: namespaces/scopes, reinforce-on-recall, portable export/import. */
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parseCalendarDate } from "./dates.js";
 import { doctor } from "./doctor.js";
 import { packContext } from "./context.js";
+import { invalidateStore } from "./store.js";
 import { search } from "./search.js";
 import { recall } from "./recall.js";
 import { exportJsonl, importJsonl } from "./export.js";
@@ -132,6 +133,29 @@ describe("reinforce-on-recall", () => {
 });
 
 describe("portable export / import", () => {
+  it("preserves existing and pending notes when distinct IDs generate the same filename", () => {
+    const vault = makeTempVault();
+    const dir = join(vault.root, "working");
+    const original = serializeMemory(makeFrontmatter({ id: "old", tier: "working" }), "Keep me");
+    writeFileSync(join(dir, "a-b-c.md"), original);
+    const bundle = [
+      { title: "A B", id: "c", body: "First" },
+      { title: "A", id: "b-c", body: "Second" },
+      { title: "A", id: "B-C", body: "Third" },
+    ].map(row => JSON.stringify({ ...row, tier: "working" })).join("\n");
+    const preview = importJsonl(vault, bundle, { dryRun: true });
+    expect(preview).toEqual({ imported: 3, skipped: 0 });
+    expect(readdirSync(dir)).toEqual(["a-b-c.md"]);
+    expect(importJsonl(vault, bundle)).toEqual(preview);
+    invalidateStore(vault.root);
+    expect(readFileSync(join(dir, "a-b-c.md"), "utf8")).toBe(original);
+    expect(getMemory(vault, "c")?.body).toBe("First");
+    expect(getMemory(vault, "b-c")?.body).toBe("Second");
+    expect(getMemory(vault, "B-C")?.body).toBe("Third");
+    expect(readdirSync(dir).sort()).toEqual(["a-B-C-4.md", "a-b-c-2.md", "a-b-c-3.md", "a-b-c.md"]);
+    expect(importJsonl(vault, bundle)).toEqual({ imported: 0, skipped: 3 });
+  });
+
   it("previews existing and repeated ids without writing, then imports the first occurrence", () => {
     const vault = makeTempVault();
     addMemory(vault, { id: "old", title: "Existing", tier: "working" });
