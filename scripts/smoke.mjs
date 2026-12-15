@@ -315,6 +315,14 @@ async function main() {
       assert.equal(failed.stdout, "");
       assert.match(failed.stderr, /duplicate memory ID.*engram doctor.*path/);
     }
+    const diagnosis = spawnSync(process.execPath, [CLI, "doctor", "--dir", cliVault], {
+      encoding: "utf8", timeout: 15_000, windowsHide: true,
+    });
+    assert.equal(diagnosis.status, 1);
+    const conflict = diagnosis.stdout.split("\n").find((line) => line.includes("duplicate id"));
+    assert.ok(conflict?.includes(hit.id));
+    assert.ok(conflict?.includes(JSON.stringify(shown.path)));
+    assert.ok(conflict?.includes('"semantic/copy.md"'));
     for (const path of [shown.path, "semantic/copy.md"]) {
       const copy = z.object({ path: z.string() }).parse(decode(cli(["show", path, "--dir", cliVault, "--json"])));
       assert.equal(copy.path, path);

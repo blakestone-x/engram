@@ -21,6 +21,11 @@ export interface DoctorReport {
   ok: boolean; // no errors
 }
 
+export function quotePath(path: string): string {
+  return JSON.stringify(path).replace(/[\u007f-\u009f\u2028\u2029]/g,
+    (char) => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"));
+}
+
 export function doctor(vault: Vault): DoctorReport {
   const memories = listMemories(vault);
   const ids = new Set(memories.map((m) => m.frontmatter.id));
@@ -34,8 +39,15 @@ export function doctor(vault: Vault): DoctorReport {
 
     // Duplicate ids.
     const prior = seenIds.get(fm.id);
-    if (prior) issues.push({ level: "error", memory: ref, message: `duplicate id, also on ${prior}` });
-    else seenIds.set(fm.id, m.path);
+    if (prior) {
+      issues.push({
+        level: "error",
+        memory: ref,
+        message: `duplicate id on ${quotePath(m.path)}, also on ${quotePath(prior)}`,
+      });
+    } else {
+      seenIds.set(fm.id, m.path);
+    }
 
     // Missing essentials.
     if (!fm.title) issues.push({ level: "error", memory: ref, message: "missing title" });

@@ -2,16 +2,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import YAML from "yaml";
-import type { DoctorIssue, DoctorReport } from "./doctor.js";
+import { quotePath, type DoctorIssue, type DoctorReport } from "./doctor.js";
 import { asId } from "./frontmatter.js";
 import { TIERS, type Vault } from "./types.js";
 
 const isTier = (value: unknown) => TIERS.some((tier) => tier === value);
-
-function quotePath(path: string): string {
-  return JSON.stringify(path).replace(/[\u007f-\u009f\u2028\u2029]/g,
-    (char) => "\\u" + char.charCodeAt(0).toString(16).padStart(4, "0"));
-}
 
 function explicitId(raw: string, indexed: boolean): string | null {
   // Normal parsing generates missing IDs and replaces unknown tiers with working.

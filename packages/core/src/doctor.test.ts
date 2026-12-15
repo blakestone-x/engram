@@ -22,6 +22,24 @@ describe("doctor", () => {
     expect(report.issues.filter((i) => i.level === "error")).toHaveLength(0);
   });
 
+  it("identifies every file sharing an ID without printing note content", () => {
+    const vault = makeTempVault();
+    const fm = makeFrontmatter({ id: "shared01", tier: "semantic", summary: "present" });
+    const files = ["original.md", "copy one.md", "copy two.md"];
+    for (const file of files) {
+      writeFileSync(join(vault.root, "semantic", file), serializeMemory(fm, "private body"));
+    }
+
+    const report = doctor(vault);
+    expect(report.ok).toBe(false);
+    const errors = report.issues.filter((issue) => issue.level === "error");
+    expect(errors).toHaveLength(2);
+    const messages = errors.map((issue) => issue.message).join("\n");
+    for (const file of files) expect(messages).toContain(`"semantic/${file}"`);
+    expect(messages).not.toContain(vault.root);
+    expect(messages).not.toContain("private body");
+  });
+
   it("a broken link yields an error and ok=false", () => {
     const vault = makeTempVault();
     const m = addMemory(vault, { title: "Has a dangling link", tier: "semantic", summary: "s" });
