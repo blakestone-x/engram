@@ -158,6 +158,20 @@ async function main() {
       assert.match(invalid.stderr, /--scope.*blank/);
       assert.equal(snapshot(receiptDir), beforeBlankScope, "Blank scope changed the vault");
     }
+    const searchArgs = ["search", "Receipt", "--dir", receiptDir, "--json"];
+    for (const value of ["", "deprected"]) {
+      const invalid = spawnSync(process.execPath, [CLI, ...searchArgs, "--status", value], {
+        encoding: "utf8", timeout: 15_000, windowsHide: true,
+      });
+      assert.equal(invalid.status, 1);
+      assert.equal(invalid.stdout, "");
+      assert.match(invalid.stderr, /--status.*deprecated/s);
+      assert.equal(snapshot(receiptDir), beforeBlankScope, "Invalid status changed the vault");
+    }
+    const active = decode(cli([...searchArgs, "--status", "active"]));
+    assert.deepEqual(active, decode(cli(searchArgs)));
+    assert.ok(Array.isArray(active) && active.length > 0);
+    assert.deepEqual(decode(cli([...searchArgs, "--status", "deprecated"])), []);
     const padded = cli(["recall", "Receipt", "--dir", receiptDir, "--scope", " other ", "--json"]);
     const scopedIds = Recall.parse(decode(padded)).map((item) => item.id);
     assert.deepEqual(scopedIds.sort(), [first.id, other.id].sort());

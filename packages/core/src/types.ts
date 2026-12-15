@@ -11,7 +11,8 @@ export type Tier = "working" | "episodic" | "semantic" | "procedural";
 
 export const TIERS: readonly Tier[] = ["working", "episodic", "semantic", "procedural"];
 
-export type MemoryStatus = "active" | "consolidated" | "deprecated" | "disputed";
+export const MEMORY_STATUSES = Object.freeze(["active", "consolidated", "deprecated", "disputed"] as const);
+export type MemoryStatus = (typeof MEMORY_STATUSES)[number];
 
 export type Confidence = "high" | "medium" | "low";
 

@@ -13,9 +13,8 @@ import type {
   MemoryStatus,
   Tier,
 } from "./types.js";
-import { TIERS } from "./types.js";
+import { MEMORY_STATUSES, TIERS } from "./types.js";
 
-const STATUSES: MemoryStatus[] = ["active", "consolidated", "deprecated", "disputed"];
 const CONFIDENCES: Confidence[] = ["high", "medium", "low"];
 
 /** Stable 12-char hex id (48 bits; collision-safe well past 10^6 memories). */
@@ -28,7 +27,7 @@ function asTier(value: unknown, fallback: Tier = "working"): Tier {
 }
 
 function asStatus(value: unknown): MemoryStatus {
-  return STATUSES.includes(value as MemoryStatus) ? (value as MemoryStatus) : "active";
+  return MEMORY_STATUSES.includes(value as MemoryStatus) ? (value as MemoryStatus) : "active";
 }
 
 function asConfidence(value: unknown): Confidence {

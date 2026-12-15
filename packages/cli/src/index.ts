@@ -38,6 +38,7 @@ import {
   saveConfig,
   search,
   semanticSearch,
+  MEMORY_STATUSES,
   TIERS,
   updateMemory,
   vaultStats,
@@ -257,7 +258,7 @@ program
   .addOption(new Option("--tier <tier>", "filter by tier").choices(TIERS))
   .option("--scope <scope>", "restrict to a namespace (plus global/unscoped memories)", parseScope)
   .option("--type <type>", "filter by type")
-  .option("--status <status>", "filter by status")
+  .addOption(new Option("--status <status>", "filter by status").choices(MEMORY_STATUSES))
   .option("--limit <n>", "max results (non-negative integer)", parseCount("--limit"), 10)
   .option("--hybrid", "fuse lexical BM25 with embedding similarity (requires an embedding provider)")
   .option("--json", "output JSON")
