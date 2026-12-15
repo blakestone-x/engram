@@ -313,6 +313,15 @@ async function main() {
     assert.equal(ambiguous.stdout, "");
     assert.match(ambiguous.stderr, /duplicate memory ID.*engram doctor/);
     assert.equal(snapshot(cliVault), beforeExport, "Ambiguous target caused partial reinforcement");
+    for (const target of ["missing", hit.id, shown.path]) {
+      const failed = spawnSync(process.execPath, [CLI, "promote", target, "--dir", cliVault], {
+        encoding: "utf8", timeout: 15_000, windowsHide: true,
+      });
+      assert.equal(failed.status, 1);
+      assert.equal(failed.stdout, "");
+      assert.match(failed.stderr, target === "missing" ? /Memory not found/ : /duplicate memory ID.*engram doctor/);
+      assert.equal(snapshot(cliVault), beforeExport, "Failed promotion changed the vault");
+    }
     for (const flags of [[], ["--out", backup]]) {
       const failed = spawnSync(process.execPath, [CLI, "export", "--dir", cliVault, ...flags], {
         encoding: "utf8", timeout: 15_000, windowsHide: true,
@@ -326,6 +335,14 @@ async function main() {
     assert.equal(readFileSync(backup, "utf8"), goodBundle);
     assert.equal(snapshot(cliVault), beforeExport);
     console.log("Duplicate-ID export preserved the vault and existing backup");
+
+    // An unrelated duplicate must not block a unique promotion.
+    assert.ok(cli(["promote", derived.frontmatter.id, "--dir", cliVault]).includes("Promoted"));
+    const promoted = z.object({ frontmatter: z.object({
+      tier: z.literal("procedural"), confidence: z.literal("high"), id: z.string(),
+    }) }).parse(decode(cli(["show", derived.path, "--json", "--dir", cliVault])));
+    assert.equal(promoted.frontmatter.id, derived.frontmatter.id);
+    console.log("CLI promotion and missing/duplicate target checks passed");
 
     const before = snapshot(starter);
     const postmortem = cli(["links", "b5c6d7e8", "--dir", starter]);

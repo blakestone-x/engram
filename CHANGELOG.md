@@ -15,6 +15,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Corrected storage, scope, temporal-retrieval, token-budget, and procedural-promotion claims to match the implementation. Configuration and operation history are explicitly preserved.
 - Added an isolated smoke check for the built CLI, example vault, MCP tools, and panel HTTP path, plus broader CI coverage and complete workspace type checks.
 
+### Fixed
+
+- `engram promote` now exits with status 1 for missing targets and refuses to promote one of several files sharing an ID.
+
 ## [0.3.0] - 2026-06-01
 
 A multi-agent + cross-platform release, plus a real hybrid-search bug fix. Engram

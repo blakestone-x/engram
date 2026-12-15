@@ -77,6 +77,17 @@ function resolveVault(dir?: string, withEnv = true): Vault {
   return openVault(root);
 }
 
+// The lookup cache holds only one file per ID. Don't silently mutate one copy.
+function hasDuplicateTarget(vault: Vault, targets: ReadonlySet<string>): boolean {
+  const seen = new Set<string>();
+  for (const { frontmatter: { id } } of listMemories(vault)) {
+    if (!targets.has(id)) continue;
+    if (seen.has(id)) return true;
+    seen.add(id);
+  }
+  return false;
+}
+
 function readStdin(): string {
   try {
     return readFileSync(0, "utf8");
@@ -318,12 +329,8 @@ program
       if (!memory) return program.error(`Memory not found at argument ${index + 1}. Nothing reinforced.`);
       targets.add(memory.frontmatter.id);
     }
-    // The lookup cache holds only one file per ID. Don't silently pick a copy.
-    const seen = new Set<string>();
-    for (const { frontmatter: { id } } of listMemories(vault)) {
-      if (!targets.has(id)) continue;
-      if (seen.has(id)) return program.error("Cannot reinforce a duplicate memory ID. Run engram doctor. Nothing reinforced.");
-      seen.add(id);
+    if (hasDuplicateTarget(vault, targets)) {
+      return program.error("Cannot reinforce a duplicate memory ID. Run engram doctor. Nothing reinforced.");
     }
     const updated = reinforce(vault, [...targets]);
     for (const m of updated) {
@@ -400,16 +407,21 @@ program
 
 program
   .command("promote")
-  .argument("<id>", "memory id")
+  .argument("<id>", "memory ID or vault-relative path")
   .description("Promote a semantic/episodic memory to procedural (an operating rule)")
   .option("-d, --dir <dir>", "vault directory")
   .action((id: string, opts) => {
     const vault = resolveVault(opts.dir);
+    const target = getMemory(vault, id);
+    if (!target) return program.error("Memory not found. Nothing promoted.");
+    if (hasDuplicateTarget(vault, new Set([target.frontmatter.id]))) {
+      return program.error("Cannot promote a duplicate memory ID. Run engram doctor. Nothing promoted.");
+    }
     const updated = updateMemory(vault, id, (m) => {
       m.frontmatter.tier = "procedural";
       m.frontmatter.confidence = "high";
     });
-    if (!updated) return console.log(pc.yellow("No matching memory."));
+    if (!updated) return program.error("Memory not found. Nothing promoted.");
     console.log(pc.green(`Promoted ${updated.frontmatter.id} → procedural`));
   });
 
