@@ -77,7 +77,7 @@ function resolveVault(dir?: string, withEnv = true): Vault {
   return openVault(root);
 }
 
-// The lookup cache holds only one file per ID. Don't silently mutate one copy.
+// The lookup cache holds only one file per ID. Don't silently select one copy.
 function hasDuplicateTarget(vault: Vault, targets: ReadonlySet<string>): boolean {
   const seen = new Set<string>();
   for (const { frontmatter: { id } } of listMemories(vault)) {
@@ -186,6 +186,10 @@ program
     const vault = resolveVault(opts.dir);
     const memory = getMemory(vault, idOrPath);
     if (!memory) return program.error("Memory not found. Use an id from recall or search.");
+    // Exact paths remain usable to inspect conflicting copies before repair.
+    if (idOrPath === memory.frontmatter.id && hasDuplicateTarget(vault, new Set([idOrPath]))) {
+      return program.error("Cannot show a duplicate memory ID. Run engram doctor and use a vault-relative path.");
+    }
     const { path, frontmatter, body } = memory;
     if (opts.json) return console.log(JSON.stringify({ path, frontmatter, body }, null, 2));
     process.stdout.write(readFileSync(memory.absPath));

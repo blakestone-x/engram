@@ -306,6 +306,20 @@ async function main() {
     assert.ok(goodBundle.includes(hit.id));
     cpSync(join(cliVault, shown.path), join(cliVault, "semantic", "copy.md"));
     const beforeExport = snapshot(cliVault);
+    for (const flags of [[], ["--json"]]) {
+      /** @type {import("node:child_process").SpawnSyncReturns<string>} */
+      const failed = spawnSync(process.execPath, [CLI, "show", hit.id, "--dir", cliVault, ...flags], {
+        encoding: "utf8", timeout: 15_000, windowsHide: true,
+      });
+      assert.equal(failed.status, 1);
+      assert.equal(failed.stdout, "");
+      assert.match(failed.stderr, /duplicate memory ID.*engram doctor.*path/);
+    }
+    for (const path of [shown.path, "semantic/copy.md"]) {
+      const copy = z.object({ path: z.string() }).parse(decode(cli(["show", path, "--dir", cliVault, "--json"])));
+      assert.equal(copy.path, path);
+    }
+    assert.equal(snapshot(cliVault), beforeExport, "Comparing duplicate copies changed the vault");
     const ambiguous = spawnSync(process.execPath, [CLI, "reinforce", derived.path, hit.id, "--dir", cliVault], {
       encoding: "utf8", timeout: 15_000, windowsHide: true,
     });
