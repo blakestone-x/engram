@@ -68,7 +68,7 @@ If an older `add` saved a note in a misspelled folder, run `engram doctor --chec
 
 Use `engram status --json --dir ../agent-memory` for a read-only inventory across all scopes. It returns `total`, counts by tier and status (`byTier`, `byStatus`), `avgRetention` as a fraction, and `decayingSoon`. It omits the vault path and individual memories. Leave off `--json` to see recently reinforced titles in the dashboard.
 
-Use `engram search "checkout timeout" --scope billing --dir ../agent-memory` to search billing notes plus global and unscoped notes. The filter applies before the result limit, including with `--hybrid`. Omit `--scope` to search across namespaces.
+Use `engram search "checkout timeout" --scope billing --dir ../agent-memory` to search billing notes plus global and unscoped notes. The filter applies before the result limit, including with `--hybrid`. Omit `--scope` to search across namespaces. On `add`, `search`, `recall`, and `context`, the CLI trims surrounding whitespace and rejects an explicitly blank `--scope` so an empty shell variable cannot silently remove the namespace.
 
 Both `search` and `recall` accept `--limit <n>` (default 10). Use a non-negative whole number. Zero returns no matches. Invalid limits exit with status 1 before any memories can be reinforced.
 

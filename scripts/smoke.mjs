@@ -142,6 +142,25 @@ async function main() {
     const other = receipt.parse(decode(cli([...addArgs, "--scope", "other"])));
     assert.equal(other.created, true);
     assert.notEqual(other.id, first.id);
+    // An empty shell variable must not turn scoped writes or reads into unscoped ones.
+    const beforeBlankScope = snapshot(receiptDir);
+    for (const args of [
+      [...addArgs, "--scope", "  "],
+      ["search", "Receipt", "--dir", receiptDir, "--scope="],
+      ["recall", "Receipt", "--dir", receiptDir, "--reinforce", "--scope", ""],
+      ["context", "Receipt", "--dir", receiptDir, "--scope", " \t "],
+    ]) {
+      const invalid = spawnSync(process.execPath, [CLI, ...args], {
+        encoding: "utf8", timeout: 15_000, windowsHide: true,
+      });
+      assert.equal(invalid.status, 1);
+      assert.equal(invalid.stdout, "");
+      assert.match(invalid.stderr, /--scope.*blank/);
+      assert.equal(snapshot(receiptDir), beforeBlankScope, "Blank scope changed the vault");
+    }
+    const padded = cli(["recall", "Receipt", "--dir", receiptDir, "--scope", " other ", "--json"]);
+    const scopedIds = Recall.parse(decode(padded)).map((item) => item.id);
+    assert.deepEqual(scopedIds.sort(), [first.id, other.id].sort());
     assert.equal(cli(["show", first.id, "--dir", receiptDir]), readFileSync(join(receiptDir, first.path), "utf8"));
     cli([
       "add", "--dir", cliVault, "--title", "Smoke beacon memory",

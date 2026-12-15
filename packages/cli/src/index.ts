@@ -58,6 +58,12 @@ function parseCount(option: "--limit" | "--budget") {
   };
 }
 
+function parseScope(value: string): string {
+  const scope = value.trim();
+  if (!scope) return program.error("--scope cannot be blank. Omit --scope to leave the command unscoped.");
+  return scope;
+}
+
 function parseImportance(value: string): number {
   const importance = Number(value);
   if (!/^[0-9]+$/.test(value) || importance < 1 || importance > 10) {
@@ -153,7 +159,7 @@ program
   .option("--tags <tags>", "comma-separated tags")
   .option("-s, --summary <summary>", "one-line summary")
   .option("-b, --body <body>", "memory body, or '-' to read stdin")
-  .option("--scope <scope>", "multi-agent namespace (agent/project/user)")
+  .option("--scope <scope>", "multi-agent namespace (agent/project/user)", parseScope)
   .option("--author <author>", "who is writing this (provenance)")
   .option("--visibility <v>", "private | shared | global")
   .option("--json", "output the memory ID, relative path, and whether it was newly created")
@@ -249,7 +255,7 @@ program
   .argument("<query...>", "query terms")
   .description("BM25 search across the vault (add --hybrid to fuse with embeddings)")
   .addOption(new Option("--tier <tier>", "filter by tier").choices(TIERS))
-  .option("--scope <scope>", "restrict to a namespace (plus global/unscoped memories)")
+  .option("--scope <scope>", "restrict to a namespace (plus global/unscoped memories)", parseScope)
   .option("--type <type>", "filter by type")
   .option("--status <status>", "filter by status")
   .option("--limit <n>", "max results (non-negative integer)", parseCount("--limit"), 10)
@@ -276,7 +282,7 @@ program
   .option("--limit <n>", "max results (non-negative integer)", parseCount("--limit"), 10)
   .option("--as-of <date>", "evaluate memory as of a past date (YYYY-MM-DD)")
   .option("--include-deprecated", "include deprecated/superseded memories")
-  .option("--scope <scope>", "restrict to a namespace (plus global/unscoped memories)")
+  .option("--scope <scope>", "restrict to a namespace (plus global/unscoped memories)", parseScope)
   .option("--reinforce", "reinforce the top results (spaced repetition)")
   .option("--json", "output JSON")
   .option("-d, --dir <dir>", "vault directory")
@@ -306,7 +312,7 @@ program
   .option("--budget <n>", "approximate token budget (non-negative integer)", parseCount("--budget"), 1500)
   .option("--strict-budget", "skip entries that exceed the estimated budget; emit only Markdown on stdout unless --json")
   .addOption(new Option("--tier <tier>", "restrict to one tier").choices(TIERS))
-  .option("--scope <scope>", "restrict to a namespace (plus global/unscoped memories)")
+  .option("--scope <scope>", "restrict to a namespace (plus global/unscoped memories)", parseScope)
   .option("--body", "include a short body excerpt under each entry")
   .option("--json", "output JSON (text + used + tokensEstimate)")
   .option("-d, --dir <dir>", "vault directory")
