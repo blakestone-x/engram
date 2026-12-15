@@ -78,14 +78,19 @@ function resolveVault(dir?: string, withEnv = true): Vault {
 }
 
 // The lookup cache holds only one file per ID. Don't silently select one copy.
-function hasDuplicateTarget(vault: Vault, targets: ReadonlySet<string>): boolean {
+function duplicateIds(memories: readonly Memory[], targets?: ReadonlySet<string>): Set<string> {
+  const duplicates = new Set<string>();
   const seen = new Set<string>();
-  for (const { frontmatter: { id } } of listMemories(vault)) {
-    if (!targets.has(id)) continue;
-    if (seen.has(id)) return true;
+  for (const { frontmatter: { id } } of memories) {
+    if (targets && !targets.has(id)) continue;
+    if (seen.has(id)) duplicates.add(id);
     seen.add(id);
   }
-  return false;
+  return duplicates;
+}
+
+function hasDuplicateTarget(vault: Vault, targets: ReadonlySet<string>): boolean {
+  return duplicateIds(listMemories(vault), targets).size > 0;
 }
 
 function readStdin(): string {
@@ -210,13 +215,19 @@ program
     const memory = getMemory(vault, idOrPath);
     if (!memory) return program.error("Memory not found. Use an id from recall or search.");
 
+    const memories = listMemories(vault);
+    const duplicates = duplicateIds(memories);
+    if (duplicates.has(idOrPath)) {
+      return program.error("Cannot trace a duplicate memory ID. Run engram doctor and use a vault-relative path.");
+    }
     const outgoing = memory.frontmatter.links.map(({ rel, to }) => {
+      if (duplicates.has(to)) return { rel, to, target: null, ambiguous: true };
       const target = getMemory(vault, to);
       return { rel, to, target: target ? linkSummary(target) : null };
     });
-    const incoming = listMemories(vault).flatMap((source) =>
+    const incoming = memories.flatMap((source) =>
       source.frontmatter.links
-        .filter(({ to }) => getMemory(vault, to)?.path === memory.path)
+        .filter(({ to }) => !duplicates.has(to) && getMemory(vault, to)?.path === memory.path)
         .map(({ rel }) => ({ rel, source: linkSummary(source) })),
     );
     const focus = linkSummary(memory);
@@ -225,8 +236,8 @@ program
     const label = (m: typeof focus) => `${m.id}  ${m.title} [${m.status}]`;
     console.log(pc.bold(label(focus)));
     if (!outgoing.length && !incoming.length) return console.log(pc.dim("No links or backlinks."));
-    for (const { rel, to, target } of outgoing) {
-      console.log(`  → ${rel}  ${target ? label(target) : pc.yellow(`${to} [missing]`)}`);
+    for (const { rel, to, target, ambiguous } of outgoing) {
+      console.log(`  → ${rel}  ${target ? label(target) : pc.yellow(`${to} [${ambiguous ? "ambiguous" : "missing"}]`)}`);
     }
     for (const { rel, source } of incoming) {
       console.log(`  ← ${rel}  ${label(source)}`);

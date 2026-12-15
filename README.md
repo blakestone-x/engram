@@ -43,6 +43,8 @@ node packages/cli/dist/index.js panel --dir examples/starter-vault
 
 Trace the postmortem with `links`: `→ informed_by` points to its sources, while `← extends` identifies a note that builds on it. Use `show` on a source ID to read the original. This one-hop view follows explicit frontmatter links across all scopes and statuses without reinforcing anything. Missing targets appear as `[missing]` (`target: null` with `--json`).
 
+If two files share an ID, `links <id>` exits with status 1. Use `engram doctor` to find both paths, then trace each with `links <path>`. References to the duplicate ID appear as `[ambiguous]` (`target: null, ambiguous: true`) and count as backlinks to neither copy. Explicit path links still resolve.
+
 Open **http://127.0.0.1:4319** for the panel; stop the server with Ctrl+C. The fixture contains 14 fictional engineering memories and a cluster of checkout incidents. Consolidation previews its proposed changes unless you pass `--apply`. Dates are fixed, so retention values change as the example ages. [Example walkthrough](examples/README.md).
 
 ### Start your own memory

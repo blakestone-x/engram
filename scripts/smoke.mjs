@@ -304,6 +304,9 @@ async function main() {
     cli(["export", "--dir", cliVault, "--out", backup]);
     const goodBundle = readFileSync(backup, "utf8");
     assert.ok(goodBundle.includes(hit.id));
+    const byId = addMemory(openVault(cliVault), {
+      title: "ID reference", tier: "working", links: [{ rel: "related", to: hit.id }],
+    });
     cpSync(join(cliVault, shown.path), join(cliVault, "semantic", "copy.md"));
     const beforeExport = snapshot(cliVault);
     for (const flags of [[], ["--json"]]) {
@@ -315,6 +318,20 @@ async function main() {
       assert.equal(failed.stdout, "");
       assert.match(failed.stderr, /duplicate memory ID.*engram doctor.*path/);
     }
+    const failedTrace = spawnSync(process.execPath, [CLI, "links", hit.id, "--json", "--dir", cliVault], {
+      encoding: "utf8", timeout: 15_000, windowsHide: true,
+    });
+    assert.equal(failedTrace.status, 1);
+    assert.equal(failedTrace.stdout, "");
+    assert.match(failedTrace.stderr, /duplicate memory ID.*engram doctor.*path/);
+    const trace = ["links", byId.path, "--dir", cliVault];
+    assert.match(cli(trace), /\[ambiguous\]/);
+    assert.deepEqual(decode(cli([...trace, "--json"])), {
+      memory: { id: byId.frontmatter.id, title: "ID reference", path: byId.path, status: "active" },
+      outgoing: [{ rel: "related", to: hit.id, target: null, ambiguous: true }],
+      incoming: [],
+    });
+    assert.deepEqual(decode(cli(["links", derived.path, "--json", "--dir", cliVault])), links);
     const diagnosis = spawnSync(process.execPath, [CLI, "doctor", "--dir", cliVault], {
       encoding: "utf8", timeout: 15_000, windowsHide: true,
     });
@@ -326,6 +343,9 @@ async function main() {
     for (const path of [shown.path, "semantic/copy.md"]) {
       const copy = z.object({ path: z.string() }).parse(decode(cli(["show", path, "--dir", cliVault, "--json"])));
       assert.equal(copy.path, path);
+      const incoming = cli(["links", path, "--dir", cliVault]);
+      assert.ok(!incoming.includes(byId.frontmatter.id));
+      assert.equal(incoming.includes(derived.frontmatter.id), path === shown.path);
     }
     assert.equal(snapshot(cliVault), beforeExport, "Comparing duplicate copies changed the vault");
     const ambiguous = spawnSync(process.execPath, [CLI, "reinforce", derived.path, hit.id, "--dir", cliVault], {
