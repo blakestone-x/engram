@@ -170,7 +170,7 @@ program
   .option("-b, --body <body>", "memory body, or '-' to read non-blank stdin")
   .option("--scope <scope>", "multi-agent namespace (agent/project/user)", parseScope)
   .option("--author <author>", "who is writing this (provenance)")
-  .option("--visibility <v>", "private | shared | global")
+  .addOption(new Option("--visibility <v>", "multi-agent visibility").choices(["private", "shared", "global"]))
   .option("--json", "output the memory ID, relative path, and whether it was newly created")
   .option("-d, --dir <dir>", "vault directory")
   .action((opts) => {

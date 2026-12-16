@@ -156,6 +156,26 @@ async function main() {
     const shownPipe = decode(cli(["show", piped.id, "--json", "--dir", pipeVault]));
     assert.equal(z.object({ body: z.string() }).parse(shownPipe).body.trim(), input);
     console.log("CLI piped body and title-only add checks passed");
+    // Invalid visibility used to disappear on reload, breaking duplicate matching.
+    const visibilityDir = initVault(join(temporaryRoot, "visibility")).root;
+    const visibleArgs = ["add", "--dir", visibilityDir, "--title", "Handoff", "--scope", "ops", "--json"];
+    for (const value of ["private", "shared", "global"]) {
+      const args = [...visibleArgs, "--visibility", value];
+      const saved = receipt.parse(decode(cli(args)));
+      assert.equal(saved.created, true);
+      assert.deepEqual(decode(cli(args)), { ...saved, created: false });
+    }
+    const beforeVisibility = snapshot(visibilityDir);
+    for (const value of ["", "  ", "gloabl"]) {
+      const invalid = spawnSync(process.execPath, [CLI, ...visibleArgs, "--visibility", value], {
+        encoding: "utf8", timeout: 15_000, windowsHide: true,
+      });
+      assert.equal(invalid.status, 1);
+      assert.equal(invalid.stdout, "");
+      assert.match(invalid.stderr, /--visibility.*private.*shared.*global/s);
+      assert.equal(snapshot(visibilityDir), beforeVisibility, "Invalid visibility changed the vault");
+    }
+    console.log("CLI visibility validation and duplicate matching passed");
     const first = receipt.parse(decode(cli(addArgs)));
     assert.equal(first.created, true);
     assert.match(first.path, /^working\//);
