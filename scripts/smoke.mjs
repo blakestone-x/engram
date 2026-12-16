@@ -134,6 +134,28 @@ async function main() {
     const receiptDir = join(temporaryRoot, "empty");
     const addArgs = ["add", "--dir", receiptDir, "--title", "Receipt", "--body", "Example", "--json"];
     const receipt = z.object({ id: z.string(), path: z.string(), created: z.boolean() }).strict();
+    const pipeVault = initVault(join(temporaryRoot, "pipe-vault")).root;
+    const pipeArgs = ["add", "--dir", pipeVault, "--title", "Shift handoff", "--json"];
+    // A failed pipe must not reinforce an existing title-only memory either.
+    assert.equal(receipt.parse(decode(cli(pipeArgs))).created, true);
+    const beforePipe = snapshot(pipeVault);
+    for (const input of ["", " \t\n"]) {
+      const failed = spawnSync(process.execPath, [CLI, ...pipeArgs, "--body", "-"], {
+        input, encoding: "utf8", timeout: 15_000, windowsHide: true,
+      });
+      assert.equal(failed.status, 1);
+      assert.equal(failed.stdout, "");
+      assert.match(failed.stderr, /--body.*stdin/);
+      assert.equal(snapshot(pipeVault), beforePipe, "Empty pipe changed the vault");
+    }
+    const input = "Check the café\nFollow up at noon.";
+    const piped = receipt.parse(decode(execFileSync(process.execPath, [CLI, ...pipeArgs, "-b", "-"], {
+      input, encoding: "utf8", timeout: 15_000, windowsHide: true,
+    })));
+    assert.equal(piped.created, true);
+    const shownPipe = decode(cli(["show", piped.id, "--json", "--dir", pipeVault]));
+    assert.equal(z.object({ body: z.string() }).parse(shownPipe).body.trim(), input);
+    console.log("CLI piped body and title-only add checks passed");
     const first = receipt.parse(decode(cli(addArgs)));
     assert.equal(first.created, true);
     assert.match(first.path, /^working\//);

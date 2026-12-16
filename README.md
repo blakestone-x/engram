@@ -60,6 +60,8 @@ node packages/cli/dist/index.js context "customer email" --budget 800 --dir ../a
 
 Use `add --json` to pass a memory straight to another command without parsing terminal text. It returns `id`, vault-relative `path`, and `created`. If an active memory matches the title and body in the same scope and visibility, Engram reinforces it and returns its existing ID and path with `created: false`, even if you requested another tier.
 
+For piped notes, use `engram add --title "Shift handoff" --body -`. If stdin is unreadable, empty or whitespace-only, the command exits with status 1 without writing a note or printing a receipt. Omit `--body` for a title-only note.
+
 `add --importance` (or `-i`) takes a whole number from 1 to 10 and defaults to 5. By default, scores of 8 or higher protect the note from automatic deprecation. Invalid values stop the command before it writes a note.
 
 Use `--tier` with `add`, `search`, or `context`: `working` (the default for new notes), `episodic`, `semantic`, or `procedural`.

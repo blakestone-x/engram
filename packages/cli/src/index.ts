@@ -106,11 +106,14 @@ function hasDuplicateTarget(vault: Vault, targets: ReadonlySet<string>): boolean
 }
 
 function readStdin(): string {
+  let body: string;
   try {
-    return readFileSync(0, "utf8");
+    body = readFileSync(0, "utf8");
   } catch {
-    return "";
+    return program.error("Could not read --body from stdin. No memory added.");
   }
+  if (!body.trim()) return program.error("--body - requires non-blank stdin. Omit --body for a title-only memory.");
+  return body;
 }
 
 function pct(n: number): string {
@@ -164,7 +167,7 @@ program
   .option("-i, --importance <n>", "importance (integer 1-10)", parseImportance, 5)
   .option("--tags <tags>", "comma-separated tags")
   .option("-s, --summary <summary>", "one-line summary")
-  .option("-b, --body <body>", "memory body, or '-' to read stdin")
+  .option("-b, --body <body>", "memory body, or '-' to read non-blank stdin")
   .option("--scope <scope>", "multi-agent namespace (agent/project/user)", parseScope)
   .option("--author <author>", "who is writing this (provenance)")
   .option("--visibility <v>", "private | shared | global")
