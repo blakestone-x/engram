@@ -78,8 +78,13 @@ function parseImportance(value: string): number {
   return importance;
 }
 
+function resolveVaultDir(dir: string): string {
+  if (!dir.trim()) return program.error("Vault directory cannot be blank. Omit the directory to use the default.");
+  return resolve(dir);
+}
+
 function resolveVault(dir?: string, withEnv = true): Vault {
-  const root = dir ? resolve(dir) : findVaultRoot();
+  const root = dir === undefined ? findVaultRoot() : resolveVaultDir(dir);
   if (!root) {
     console.error(pc.red("No Engram vault found. Run `engram init` here first."));
     process.exit(1);
@@ -136,7 +141,7 @@ program
   .argument("[dir]", "vault directory", ".")
   .description("Create a new vault (config, tier directories, a sample memory)")
   .action((dir: string) => {
-    const vault = initVault(resolve(dir));
+    const vault = initVault(resolveVaultDir(dir));
     addMemory(vault, {
       title: "Welcome to Engram",
       tier: "semantic",

@@ -250,7 +250,25 @@ async function main() {
     const hit = hits.find((item) => item.title === "Smoke beacon memory");
     assert.ok(hit, "CLI recall omitted the new memory");
     assert.ok(cli(["recall", "smoke beacon", "--dir", cliVault]).includes(hit.id));
+    // An empty shell variable must not redirect reads or writes to the current vault.
     const beforeShow = snapshot(cliVault);
+    for (const args of [
+      ["add", "--dir", "", "-t", "Wrong vault", "--json"],
+      ["status", "-d", "   ", "--json"],
+      ["init", ""],
+    ]) {
+      const invalid = spawnSync(process.execPath, [CLI, ...args], {
+        cwd: cliVault, encoding: "utf8", timeout: 15_000,
+      });
+      assert.equal(invalid.status, 1);
+      assert.match(invalid.stderr, /Vault directory cannot be blank/);
+      assert.equal(invalid.stdout, "");
+      assert.equal(snapshot(cliVault), beforeShow, "Blank directory changed the current vault");
+    }
+    const discovered = execFileSync(process.execPath, [CLI, "status", "--json"], {
+      cwd: cliVault, encoding: "utf8", timeout: 15_000,
+    });
+    assert.equal(Stats.parse(decode(discovered)).total, status().total);
     // A typo used to write a file outside the directories scanned by recall and export.
     for (const args of [
       ["add", "--title", "Unreachable note"],

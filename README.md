@@ -58,6 +58,8 @@ node packages/cli/dist/index.js recall "customer email" --dir ../agent-memory
 node packages/cli/dist/index.js context "customer email" --budget 800 --dir ../agent-memory
 ```
 
+Omit `--dir` to find a vault in the current directory or its parents. For `engram init`, omitting the directory creates the vault in the current directory. Both reject an explicitly blank directory so an empty shell variable like `--dir "$VAULT"` won’t silently select a local vault.
+
 Use `add --json` to pass a memory straight to another command without parsing terminal text. It returns `id`, vault-relative `path`, and `created`. If an active memory matches the title and body in the same scope and visibility, Engram reinforces it and returns its existing ID and path with `created: false`, even if you requested another tier.
 
 For piped notes, use `engram add --title "Shift handoff" --body -`. If stdin is unreadable, empty or whitespace-only, the command exits with status 1 without writing a note or printing a receipt. Omit `--body` for a title-only note.
