@@ -167,7 +167,18 @@ describe("portable export / import", () => {
     expect(getMemory(vault, "new")?.frontmatter.title).toBe("First");
   });
 
-  it.each(["{", "null", "[]", "42", '{"body":false}', JSON.stringify({ id: "invalid\nname" })])("rejects a bad row before writing: %s", (bad) => {
+  it("generates omitted IDs and keeps numeric merge keys", () => {
+    const vault = makeTempVault();
+    const bundle = '{"title":"Generated"}\n{"id":0}\n{"id":"0"}';
+    expect(importJsonl(vault, bundle)).toEqual({ imported: 2, skipped: 1 });
+    expect(getMemory(vault, "0")?.frontmatter.id).toBe("0");
+    expect(listMemories(vault).find(m => m.frontmatter.title === "Generated")?.frontmatter.id).toBeTruthy();
+  });
+
+  it.each([
+    "{", "null", "[]", "42", '{"body":false}', JSON.stringify({ id: "invalid\nname" }),
+    '{"id":"  "}', '{"id":null}', '{"id":false}', '{"id":[]}', '{"id":{}}',
+  ])("rejects a bad row before writing: %s", (bad) => {
     const vault = makeTempVault();
     const bundle = `{"id":"first"}\r\n\r\n${bad}`;
     for (const dryRun of [true, false]) {

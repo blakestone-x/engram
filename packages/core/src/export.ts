@@ -11,7 +11,7 @@
 
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
-import { coerceFrontmatter } from "./frontmatter.js";
+import { asId, coerceFrontmatter } from "./frontmatter.js";
 import { getMemory, listMemories, slugify, writeMemory } from "./vault.js";
 import type { Memory, Vault } from "./types.js";
 
@@ -74,6 +74,10 @@ export function importJsonl(vault: Vault, jsonl: string, options: { dryRun?: boo
     const obj = parsed as Record<string, unknown>;
     if (obj.body !== undefined && typeof obj.body !== "string") {
       throw new SyntaxError(`Expected a string body on line ${index + 1}.`);
+    }
+    // Only an omitted merge key should receive a fresh ID on every import.
+    if (obj.id !== undefined && asId(obj.id) === null) {
+      throw new SyntaxError(`Invalid memory id on line ${index + 1}. Expected a non-blank string or finite number.`);
     }
     const body = obj.body ?? "";
     const frontmatter = coerceFrontmatter(obj, typeof obj.title === "string" ? obj.title : "imported");

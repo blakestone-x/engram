@@ -198,6 +198,9 @@ the source vault if available. Run `engram doctor` after merging to check links.
 
 Preview a merge with `engram import memories.jsonl --dry-run --dir <vault>`.
 Remove `--dry-run` to write. Existing IDs and later repeats are skipped.
+Supply a non-blank string or finite number for `id` to make repeat imports
+safe. Omit `id` to generate a new ID on every import. An explicit blank,
+null, or malformed ID stops the import with a line number.
 If a generated filename is already taken on disk or in the bundle, Engram
 adds a numeric suffix (e.g. `-2.md`) rather than replacing a note.
 Both modes check the full bundle before writing: invalid JSON, non-object
