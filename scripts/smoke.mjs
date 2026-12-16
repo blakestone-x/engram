@@ -168,6 +168,20 @@ async function main() {
       assert.match(invalid.stderr, /--status.*deprecated/s);
       assert.equal(snapshot(receiptDir), beforeBlankScope, "Invalid status changed the vault");
     }
+    // A blank type must not silently create a note or search every type.
+    for (const args of [
+      ["add", "--dir", receiptDir, "--title", "Blank type", "--type="],
+      [...searchArgs, "--type", ""],
+      [...searchArgs, "--hybrid", "--type", "  "],
+    ]) {
+      const invalid = spawnSync(process.execPath, [CLI, ...args], {
+        encoding: "utf8", timeout: 15_000, windowsHide: true,
+      });
+      assert.equal(invalid.status, 1);
+      assert.equal(invalid.stdout, "");
+      assert.match(invalid.stderr, /--type.*blank/);
+      assert.equal(snapshot(receiptDir), beforeBlankScope, "Blank type changed the vault");
+    }
     const active = decode(cli([...searchArgs, "--status", "active"]));
     assert.deepEqual(active, decode(cli(searchArgs)));
     assert.ok(Array.isArray(active) && active.length > 0);
@@ -176,6 +190,14 @@ async function main() {
     const scopedIds = Recall.parse(decode(padded)).map((item) => item.id);
     assert.deepEqual(scopedIds.sort(), [first.id, other.id].sort());
     assert.equal(cli(["show", first.id, "--dir", receiptDir]), readFileSync(join(receiptDir, first.path), "utf8"));
+    const custom = receipt.parse(decode(cli([
+      "add", "--dir", receiptDir, "--title", "Custom Receipt", "--type", "project log", "--json",
+    ])));
+    const typeHits = z.array(z.object({ id: z.string() }));
+    const logs = typeHits.parse(decode(cli([...searchArgs, "--type", "project log"])));
+    assert.deepEqual(logs, [{ id: custom.id }]);
+    const notes = typeHits.parse(decode(cli([...searchArgs, "--type", "note"])));
+    assert.deepEqual(notes.map((hit) => hit.id).sort(), [first.id, other.id].sort());
     cli([
       "add", "--dir", cliVault, "--title", "Smoke beacon memory",
       "--tier", "episodic", "--importance", "6",

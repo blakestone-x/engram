@@ -65,6 +65,11 @@ function parseScope(value: string): string {
   return scope;
 }
 
+function parseMemoryType(value: string): string {
+  if (!value.trim()) return program.error("--type cannot be blank.");
+  return value;
+}
+
 function parseImportance(value: string): number {
   const importance = Number(value);
   if (!/^[0-9]+$/.test(value) || importance < 1 || importance > 10) {
@@ -155,7 +160,7 @@ program
     return title;
   })
   .addOption(new Option("--tier <tier>", "memory tier").choices(TIERS).default("working"))
-  .option("--type <type>", "note | fact | decision | error | reference | observation", "note")
+  .option("--type <type>", "non-blank memory type (e.g. fact, decision, or a custom label)", parseMemoryType, "note")
   .option("-i, --importance <n>", "importance (integer 1-10)", parseImportance, 5)
   .option("--tags <tags>", "comma-separated tags")
   .option("-s, --summary <summary>", "one-line summary")
@@ -257,7 +262,7 @@ program
   .description("BM25 search across the vault (add --hybrid to fuse with embeddings)")
   .addOption(new Option("--tier <tier>", "filter by tier").choices(TIERS))
   .option("--scope <scope>", "restrict to a namespace (plus global/unscoped memories)", parseScope)
-  .option("--type <type>", "filter by type")
+  .option("--type <type>", "filter by exact, non-blank type", parseMemoryType)
   .addOption(new Option("--status <status>", "filter by status").choices(MEMORY_STATUSES))
   .option("--limit <n>", "max results (non-negative integer)", parseCount("--limit"), 10)
   .option("--hybrid", "fuse lexical BM25 with embedding similarity (requires an embedding provider)")
