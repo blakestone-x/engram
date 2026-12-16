@@ -185,6 +185,9 @@ agent-memory/
 
 The markdown is canonical memory content. Rebuild the lexical index with `engram reindex`. **Preserve `.engram/config.json` and any run history you need; do not delete the entire `.engram/` directory.** Vector rebuilding needs the configured provider and can incur API usage. JSON-Lines export/import moves memories; it does not back up configuration or run logs.
 
+Omit `--out` to print the bundle to stdout. A blank filename (for example,
+`--out "$BACKUP"` with an empty variable) fails without printing any memories.
+
 If two source notes share an ID, export stops before printing a bundle or
 replacing a file chosen with `--out`. Run `engram doctor` in the source vault,
 assign each note a unique ID and check links before retrying. Use `--out`

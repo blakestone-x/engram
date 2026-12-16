@@ -419,6 +419,18 @@ async function main() {
     cli(["export", "--dir", cliVault, "--out", backup]);
     const goodBundle = readFileSync(backup, "utf8");
     assert.ok(goodBundle.includes(hit.id));
+    assert.equal(cli(["export", "--dir", cliVault]), goodBundle);
+    for (const flags of [["--out", ""], ["--out="], ["-o", "   "]]) {
+      const failed = spawnSync(process.execPath, [CLI, "export", "--dir", cliVault, ...flags], {
+        cwd: temporaryRoot, encoding: "utf8", timeout: 15_000, windowsHide: true,
+      });
+      assert.equal(failed.status, 1);
+      assert.equal(failed.stdout, "");
+      assert.match(failed.stderr, /--out cannot be blank/);
+      assert.ok(!failed.stderr.includes(hit.id));
+    }
+    assert.ok(!readdirSync(temporaryRoot).some(name => !name.trim()));
+    console.log("Blank export destinations rejected without printing memories");
     const byId = addMemory(openVault(cliVault), {
       title: "ID reference", tier: "working", links: [{ rel: "related", to: hit.id }],
     });

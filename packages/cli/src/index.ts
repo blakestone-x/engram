@@ -525,7 +525,10 @@ program
 program
   .command("export")
   .description("Export every memory as a portable JSON-Lines bundle (to stdout or a file)")
-  .option("-o, --out <file>", "write to a file instead of stdout")
+  .option("-o, --out <file>", "write to a file instead of stdout", (file: string) => {
+    if (!file.trim()) return program.error("--out cannot be blank. Omit --out to export to stdout.");
+    return file;
+  })
   .option("-d, --dir <dir>", "vault directory")
   .action((opts) => {
     const vault = resolveVault(opts.dir);
@@ -536,7 +539,7 @@ program
       if (!(error instanceof SyntaxError)) throw error;
       return program.error(error.message);
     }
-    if (opts.out) {
+    if (opts.out !== undefined) {
       writeFileSync(resolve(opts.out), `${jsonl}\n`, "utf8");
       console.log(pc.green(`Exported ${jsonl.split("\n").filter(Boolean).length} memories → ${opts.out}`));
     } else {
