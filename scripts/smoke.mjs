@@ -424,6 +424,15 @@ async function main() {
     });
     cpSync(join(cliVault, shown.path), join(cliVault, "semantic", "copy.md"));
     const beforeExport = snapshot(cliVault);
+    const retry = spawnSync(process.execPath, [
+      CLI, "add", "--dir", cliVault, "--title", hit.title,
+      "--body", "The smoke beacon survives recall and reinforcement.", "--json",
+    ], { encoding: "utf8", timeout: 15_000, windowsHide: true });
+    assert.equal(retry.status, 1);
+    assert.equal(retry.stdout, "");
+    assert.match(retry.stderr, /duplicate memory ID.*engram doctor/);
+    assert.doesNotMatch(retry.stderr, /beacon|at addMemoryWithResult/i);
+    assert.equal(snapshot(cliVault), beforeExport, "Ambiguous add changed the vault");
     for (const flags of [[], ["--json"]]) {
       /** @type {import("node:child_process").SpawnSyncReturns<string>} */
       const failed = spawnSync(process.execPath, [CLI, "show", hit.id, "--dir", cliVault, ...flags], {

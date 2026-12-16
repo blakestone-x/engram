@@ -21,6 +21,7 @@ export {
   getMemory,
   addMemory,
   addMemoryWithResult,
+  AmbiguousAddError,
   writeMemory,
   updateMemory,
   reinforce,

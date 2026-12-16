@@ -15,6 +15,7 @@ import Table from "cli-table3";
 import {
   addMemory,
   addMemoryWithResult,
+  AmbiguousAddError,
   buildIndex,
   buildVectors,
   checkUnindexed,
@@ -181,7 +182,7 @@ program
   .action((opts) => {
     const vault = resolveVault(opts.dir);
     const body = opts.body === "-" ? readStdin() : opts.body ?? "";
-    const { memory, created } = addMemoryWithResult(vault, {
+    const input = {
       title: opts.title,
       tier: opts.tier as Tier,
       type: opts.type,
@@ -192,7 +193,15 @@ program
       scope: opts.scope,
       author: opts.author,
       visibility: opts.visibility,
-    });
+    };
+    let result;
+    try {
+      result = addMemoryWithResult(vault, input);
+    } catch (error) {
+      if (!(error instanceof AmbiguousAddError)) throw error;
+      return program.error(error.message);
+    }
+    const { memory, created } = result;
     const id = memory.frontmatter.id;
     if (opts.json) {
       console.log(JSON.stringify({ id, path: memory.path, created }));

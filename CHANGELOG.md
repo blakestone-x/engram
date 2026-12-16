@@ -17,6 +17,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Repeating `add` refuses a match with a duplicate ID instead of reinforcing and returning a different note, potentially in another scope.
 - `add --visibility` rejects blank or unknown values before writing a note. Previously, the value disappeared on reload and repeating the command could create duplicate notes.
 - JSONL imports keep both notes when different IDs generate the same filename, including collisions with existing files.
 - `engram search --status` now rejects empty and unknown values instead of silently dropping the filter or returning no matches.

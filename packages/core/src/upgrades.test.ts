@@ -40,6 +40,22 @@ describe("dedup on add", () => {
     expect(getMemory(v, a.frontmatter.id)?.frontmatter.strength).toBe(1);
   });
 
+  it("rejects an ambiguous dedup target without reinforcing a different scope", () => {
+    const v = makeTempVault();
+    const input = { title: "Orchid", tier: "working" as const, scope: "garden" };
+    const original = addMemory(v, input);
+    const copy = { ...original.frontmatter, title: "Cactus", scope: "desert" };
+    writeFileSync(join(v.root, "semantic", "copy.md"), serializeMemory(copy, ""));
+    refreshStore(v.root);
+
+    expect(() => addMemory(v, input)).toThrow(/duplicate memory ID/);
+    expect(listMemories(v).map((m) => m.frontmatter.strength)).toEqual([0, 0]);
+
+    const unrelated = { ...input, title: "Maple" };
+    addMemory(v, unrelated);
+    expect(addMemory(v, unrelated).frontmatter.strength).toBe(1);
+  });
+
   it("allowDuplicate writes a second file", () => {
     const v = makeTempVault();
     addMemory(v, { title: "Same", tier: "working", body: "identical" });

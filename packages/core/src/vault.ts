@@ -103,6 +103,12 @@ export function addMemory(vault: Vault, input: MemoryInput): Memory {
   return addMemoryWithResult(vault, input).memory;
 }
 
+export class AmbiguousAddError extends Error {
+  constructor() {
+    super("Cannot reinforce a duplicate memory ID on add. Run engram doctor. Nothing written.");
+  }
+}
+
 /** Report the dedup decision at write time, without a second lookup. */
 export function addMemoryWithResult(
   vault: Vault,
@@ -114,13 +120,20 @@ export function addMemoryWithResult(
 
   if (!input.allowDuplicate) {
     const hash = contentHash(input.title, body);
-    const dup = storeMemories(vault.root).find(
+    const memories = storeMemories(vault.root);
+    const dup = memories.find(
       (m) => m.frontmatter.status === "active" &&
         m.frontmatter.scope === scope && m.frontmatter.visibility === input.visibility &&
         contentHash(m.frontmatter.title, m.body) === hash,
     );
     if (dup) {
-      const memory = reinforce(vault, [dup.frontmatter.id], "dedup")[0] ?? dup;
+      // Reinforcement resolves by ID, so even a nonmatching copy in another
+      // scope could receive the write and be returned as the add receipt.
+      const id = dup.frontmatter.id;
+      if (memories.some((m) => m !== dup && m.frontmatter.id === id)) {
+        throw new AmbiguousAddError();
+      }
+      const memory = reinforce(vault, [id], "dedup")[0] ?? dup;
       return { memory, created: false };
     }
   }
