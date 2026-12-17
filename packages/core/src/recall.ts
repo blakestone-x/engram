@@ -20,7 +20,7 @@ export interface RecallHit extends SearchHit {
 
 export interface RecallOptions {
   tier?: SearchHit["tier"];
-  /** Exact memory type, applied before the lexical cutoff. */
+  /** Exact memory type, applied before ranking. */
   type?: string;
   limit?: number;
   /** Include deprecated/superseded memories (default false). */
@@ -41,25 +41,22 @@ export function recall(vault: Vault, query: string, options: RecallOptions = {},
   const now = options.asOf ?? clock;
   if (!Number.isFinite(now.getTime())) throw new RangeError("Recall requires a valid date.");
   const limit = options.limit ?? 10;
-  const raw = searchCandidates(vault, query, {
-    tier: options.tier, type: options.type, limit: limit * 3, includeDeprecated: options.includeDeprecated,
-  }, (id) => {
+  // A high-strength note can outrank any fixed lexical shortlist. Blend
+  // before pruning, then reconstruct the breakdown only for the winners.
+  function breakdown(id: string, score: number) {
     const fm = getMemory(vault, id)?.frontmatter;
-    if (!fm || (!options.includeDeprecated && fm.status === "deprecated")) return false;
-    if (!options.includeExpired && isExpired(fm, now)) return false;
-    return inScope(fm, options.scope);
-  });
-
-  const blended: RecallHit[] = [];
-  for (const hit of raw) {
-    const fm = getMemory(vault, hit.id)?.frontmatter;
-    if (!fm) continue;
+    if (!fm || (!options.includeDeprecated && fm.status === "deprecated")) return null;
+    if (!options.includeExpired && isExpired(fm, now)) return null;
+    if (!inScope(fm, options.scope)) return null;
     const retention = retentionFor(fm, vault.config.decay, now);
-    const finalScore = hit.score * (0.6 + 0.4 * retention) * (1 + 0.1 * fm.strength);
-    blended.push({ ...hit, retention, strength: fm.strength, finalScore });
+    const finalScore = score * (0.6 + 0.4 * retention) * (1 + 0.1 * fm.strength);
+    return { retention, strength: fm.strength, finalScore };
   }
 
-  const result = blended.sort((a, b) => b.finalScore - a.finalScore).slice(0, limit);
+  const hits = searchCandidates(vault, query, {
+    tier: options.tier, type: options.type, limit, includeDeprecated: options.includeDeprecated,
+  }, (id, score) => breakdown(id, score)?.finalScore ?? null);
+  const result = hits.map(hit => ({ ...hit, ...breakdown(hit.id, hit.score)! }));
 
   // Reinforce-on-recall (opt-in): each recall the agent acts on makes the memories
   // it used harder to forget — the spaced-repetition loop the decay model assumes.

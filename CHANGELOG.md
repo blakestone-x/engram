@@ -21,6 +21,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Recall now ranks by retention and strength before applying the result limit. Small limits could previously omit the best match and reinforce a different memory.
+
 - JSONL import and preview reject blank or malformed IDs instead of silently creating new notes on every import.
 - Repeating `add` refuses a match with a duplicate ID instead of reinforcing and returning a different note, potentially in another scope.
 - `add --visibility` rejects blank or unknown values before writing a note. Previously, the value disappeared on reload and repeating the command could create duplicate notes.

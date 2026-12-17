@@ -214,12 +214,12 @@ export function search(vault: Vault, query: string, options: SearchOptions = {})
   return searchCandidates(vault, query, options);
 }
 
-/** Internal hook for recall: filter matches before the lexical cutoff, without changing corpus statistics. */
+/** Rank all matches before pruning. A null rank excludes the match; score stays lexical. */
 export function searchCandidates(
   vault: Vault,
   query: string,
   options: SearchOptions,
-  eligible?: (id: string) => boolean,
+  rank?: (id: string, score: number) => number | null,
 ): SearchHit[] {
   const index = ensureIndex(vault);
   const stem = vault.config.search.stemming;
@@ -232,8 +232,8 @@ export function searchCandidates(
   const limit = options.limit ?? 10;
 
   if (limit === 0) return [];
-  type Candidate = { doc: IndexedDoc; score: number };
-  const byScore = (a: Candidate, b: Candidate) => b.score - a.score;
+  type Candidate = { doc: IndexedDoc; score: number; priority: number };
+  const byScore = (a: Candidate, b: Candidate) => b.priority - a.priority || b.score - a.score;
   const candidates: Candidate[] = [];
   for (const id in index.docs) {
     if (!Object.hasOwn(index.docs, id)) continue;
@@ -255,8 +255,10 @@ export function searchCandidates(
       const idf = Math.log(1 + (n - df + 0.5) / (df + 0.5));
       score += idf * (combined / (k1 + combined));
     }
-    if (score <= 0 || (eligible && !eligible(doc.id))) continue;
-    candidates.push({ doc, score });
+    if (score <= 0) continue;
+    const priority = rank ? rank(doc.id, score) : score;
+    if (priority === null) continue;
+    candidates.push({ doc, score, priority });
     // Stable batch pruning keeps earlier ties and bounds the shortlist without
     // building snippets for every match in the vault.
     if (limit > 0 && candidates.length === 2 * limit && Number.isInteger(limit)) {

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { DEFAULT_CONFIG } from "./config.js";
 import { retentionFor } from "./decay.js";
 import { estimateTokens, packContext } from "./context.js";
+import { importJsonl } from "./export.js";
 import { recall } from "./recall.js";
 import { buildIndex, search } from "./search.js";
 import { refreshStore } from "./store.js";
@@ -28,6 +29,28 @@ describe("tier-aware decay", () => {
     expect(rW).toBeLessThan(0.05); // working (stability 0.4*14=5.6d) is nearly gone at 30d
     expect(rP).toBeGreaterThan(0.7); // procedural (stability 8*14=112d) barely moved
   });
+});
+
+it("ranks by blended score before limiting and reinforces only the actual winner", () => {
+  const v = makeTempVault();
+  const drafts = Array.from({ length: 12 }, (_, i) => ({
+    id: `draft${i}`, title: `quartz reference ${i}`, body: "draft",
+  }));
+  const winner = { id: "verified", title: "verified reference", body: "quartz", strength: 35 };
+  importJsonl(v, [...drafts, winner].map(note => JSON.stringify(note)).join("\n"));
+
+  const lexical = search(v, "quartz", { limit: 20 });
+  expect(lexical.at(-1)?.id).toBe("verified");
+  const full = recall(v, "quartz", { limit: 20 }, NOW);
+  expect(full[0]?.id).toBe("verified");
+  expect(full[0]?.score).toBe(lexical.at(-1)?.score);
+  for (const limit of [0, 1, 2, 4]) {
+    expect(recall(v, "quartz", { limit }, NOW)).toEqual(full.slice(0, limit));
+  }
+  expect(packContext(v, "quartz", { maxItems: 1 }).used[0]?.id).toBe("verified");
+  expect(recall(v, "quartz", { limit: 1, reinforce: true }, NOW)).toEqual(full.slice(0, 1));
+  expect(getMemory(v, "verified")?.frontmatter.strength).toBe(36);
+  for (const draft of drafts) expect(getMemory(v, draft.id)?.frontmatter.strength).toBe(0);
 });
 
 describe("dedup on add", () => {
