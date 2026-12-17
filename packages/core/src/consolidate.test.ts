@@ -90,6 +90,26 @@ describe("runConsolidation", () => {
       .toEqual(["active", "active"]);
   });
 
+  it("leaves expired and still-valid dated observations out of durable clusters", () => {
+    const vault = makeTempVault();
+    const timeless = seedCluster(vault, 3);
+    const timed = seedCluster(vault, 2, { scope: "temporary" });
+    for (const [index, memory] of listMemories(vault).filter(m => timed.includes(m.frontmatter.id)).entries()) {
+      memory.frontmatter.scope = undefined; // same scope and vocabulary as the timeless observations
+      memory.frontmatter.valid_until = index === 0 ? "2026-02-01" : "2026-12-31";
+      writeMemory(vault, memory);
+    }
+    for (const apply of [false, true]) {
+      const result = runConsolidation(vault, { apply }, nowAfter(60));
+      expect(result.eligible).toBe(3);
+      expect(result.clusters).toHaveLength(1);
+      expect([...result.clusters[0].sourceIds].sort()).toEqual([...timeless].sort());
+    }
+    const dated = listMemories(vault).filter(m => timed.includes(m.frontmatter.id));
+    expect(dated.map(m => m.frontmatter.status)).toEqual(["active", "active"]);
+    expect(dated.map(m => m.frontmatter.valid_until).sort()).toEqual(["2026-02-01", "2026-12-31"]);
+  });
+
   it("ignores memories younger than minAgeDays", () => {
     const vault = makeTempVault();
     seedCluster(vault, 3);

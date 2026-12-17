@@ -45,6 +45,9 @@ function eligible(vault: Vault, now: Date): Candidate[] {
       return (
         fm.tier === "episodic" &&
         fm.status === "active" &&
+        // Consolidation produces a durable note, not a replacement for a
+        // time-bounded fact. Leave dated observations available on their own.
+        !fm.valid_until &&
         fm.strength >= c.minStrength &&
         elapsedDays(fm.created, now) >= c.minAgeDays
       );

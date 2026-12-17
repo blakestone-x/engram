@@ -153,6 +153,7 @@ A memory is eligible for consolidation when all of the following hold:
 
 - `tier === 'episodic'`
 - `status === 'active'`
+- No `valid_until` date. Dated observations keep their original lifetime rather than becoming permanent facts.
 - `strength >= minStrength` (default **2**) — it has been reinforced at least twice, so it has proven useful.
 - `age >= minAgeDays` (default **14**) — measured from `created`, so the experience has had time to recur.
 

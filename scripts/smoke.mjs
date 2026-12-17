@@ -577,6 +577,41 @@ async function main() {
     assert.match(scopedContext("private"), /private clock drift/);
     console.log("Consolidation: same-scope, other-scope, global and unscoped CLI context passed");
 
+    const timedVault = initVault(join(temporaryRoot, "consolidation-validity"));
+    const timed = [];
+    for (const [i, valid_until] of [undefined, undefined, undefined, "2020-02-01", "2099-12-31"].entries()) {
+      const source = addMemory(timedVault, {
+        title: `synthetic telescope alignment observation ${i}`,
+        tier: "episodic", valid_until,
+        body: `synthetic telescope alignment notes ${valid_until ? "windowmarker" : "durablemarker"}`,
+      });
+      source.frontmatter.created = "2020-01-01";
+      source.frontmatter.last_reinforced = "2020-01-01";
+      source.frontmatter.strength = 3;
+      writeMemory(timedVault, source);
+      if (valid_until) timed.push(source);
+    }
+    const timedBefore = timed.map(note => readFileSync(note.absPath));
+    for (const flags of [[], ["--apply"]]) {
+      const result = Consolidation.parse(decode(cli([
+        "consolidate", "--json", "--dir", timedVault.root, ...flags,
+      ])));
+      assert.equal(result.eligible, 3);
+      assert.equal(result.clusters.length, 1);
+      assert.equal(result.written, flags.length);
+    }
+    assert.deepEqual(timed.map(note => readFileSync(note.absPath)), timedBefore);
+    const durable = Context.parse(decode(cli([
+      "context", "synthetic telescope alignment", "--tier", "semantic", "--body", "--json", "--dir", timedVault.root,
+    ])));
+    assert.match(durable.text, /durablemarker/);
+    assert.doesNotMatch(durable.text, /windowmarker/);
+    const stillValid = Recall.parse(decode(cli([
+      "recall", "windowmarker", "--as-of", "2026-01-01", "--json", "--dir", timedVault.root,
+    ])));
+    assert.deepEqual(stillValid.map(hit => hit.id), timed.slice(1).map(note => note.frontmatter.id));
+    console.log("Dated observations stayed out of durable CLI consolidation");
+
     cli(["init", mcpVault]);
     const query = "ceramic lighthouse";
     const rankedVault = openVault(mcpVault);

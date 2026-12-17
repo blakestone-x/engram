@@ -162,7 +162,7 @@ elapsed: `max(0, stability * ln(1/deprecateThreshold) - elapsedDays)` (null if p
 
 `runConsolidation(vault, { apply })`:
 
-1. Gather **eligible** episodic memories: `tier === 'episodic' && status === 'active' &&
+1. Gather **eligible** episodic memories: `tier === 'episodic' && status === 'active' && !valid_until &&
    strength >= minStrength (default 2) && ageDays(created) >= minAgeDays (default 14)`.
 2. Tokenize `title + summary + body` → lowercased tokens length ≥ 3 (letters/digits, with internal underscores or hyphens), minus a stopword
    set, capped at 80 unique tokens per memory. Apply Porter stemming when `search.stemming` is enabled.
@@ -180,6 +180,7 @@ elapsed: `max(0, stability * ln(1/deprecateThreshold) - elapsedDays)` (null if p
      strength: 0`, plus the shared scope and visibility, if set.
 6. In `--apply`: write the semantic file, set each source's `status: consolidated`, and append a `consolidate` run-log event. Dry-run reports the planned clusters only.
 
+Dated observations remain episodic and continue to follow normal recall validity.
 Existing consolidated notes are not migrated or re-scoped by this pass. Review their
 sources before treating them as namespaced.
 
