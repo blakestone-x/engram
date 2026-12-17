@@ -296,6 +296,8 @@ export interface PackOptions {
   /** Hard cap on the number of memories included. Default 12. */
   maxItems?: number;
   tier?: Tier;
+  /** Exact memory type to recall before packing. */
+  type?: string;
   /** Restrict to a namespace (plus global/unscoped memories). */
   scope?: string;
   /** Include a short body excerpt under each entry. Default false (summaries only). */

@@ -6,6 +6,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- CLI `recall` now supports `--tier`. Both `recall` and `context` accept `--type` to select an exact memory type before ranking, reinforcement or prompt packing. The MCP equivalents accept the same tier and type filters.
+
 ### Changed
 
 - Updated Vitest to the patched 4.1 line and refreshed compatible dependencies. Compatible transitive updates address the reported dependency advisories.

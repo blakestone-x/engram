@@ -214,6 +214,8 @@ async function main() {
     for (const args of [
       ["add", "--dir", receiptDir, "--title", "Blank type", "--type="],
       [...searchArgs, "--type", ""],
+      ["recall", "Receipt", "--dir", receiptDir, "--reinforce", "--type="],
+      ["context", "Receipt", "--dir", receiptDir, "--type", "  "],
       [...searchArgs, "--hybrid", "--type", "  "],
     ]) {
       const invalid = spawnSync(process.execPath, [CLI, ...args], {
@@ -238,6 +240,13 @@ async function main() {
     const typeHits = z.array(z.object({ id: z.string() }));
     const logs = typeHits.parse(decode(cli([...searchArgs, "--type", "project log"])));
     assert.deepEqual(logs, [{ id: custom.id }]);
+    const typeFilter = ["Receipt", "--dir", receiptDir, "--type", "project log", "--tier", "working", "--json"];
+    assert.deepEqual(typeHits.parse(decode(cli(["recall", ...typeFilter]))), logs);
+    assert.deepEqual(Context.parse(decode(cli(["context", ...typeFilter]))).used, logs);
+    const noMatch = ["Receipt", "--dir", receiptDir, "--tier", "semantic", "--reinforce", "--json"];
+    const beforeFiltered = snapshot(receiptDir);
+    assert.deepEqual(decode(cli(["recall", ...noMatch])), []);
+    assert.equal(snapshot(receiptDir), beforeFiltered, "Empty filtered recall changed the vault");
     const notes = typeHits.parse(decode(cli([...searchArgs, "--type", "note"])));
     assert.deepEqual(notes.map((hit) => hit.id).sort(), [first.id, other.id].sort());
     cli([
@@ -564,6 +573,12 @@ async function main() {
       assert.match(await callTool(client, "engram_context", {
         query: "MCP smoke memory", budget: 300,
       }), /MCP smoke memory/);
+      for (const tool of ["engram_recall", "engram_context"]) {
+        const match = { query: "MCP smoke memory", tier: "episodic", type: "note" };
+        assert.ok((await callTool(client, tool, match)).includes(id));
+        assert.match(await callTool(client, tool, { ...match, tier: "semantic" }), /^No /);
+        assert.match(await callTool(client, tool, { ...match, type: "decision" }), /^No /);
+      }
       assert.match(await callTool(client, "engram_reinforce", { id }), /strength 1/);
       assert.match(await callTool(client, "engram_recall", { query: "MCP smoke memory" }), /x1\)/);
       assert.match(await callTool(client, "engram_stats", {}), /^Vault: 2 memories/);

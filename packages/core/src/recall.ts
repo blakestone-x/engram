@@ -20,6 +20,8 @@ export interface RecallHit extends SearchHit {
 
 export interface RecallOptions {
   tier?: SearchHit["tier"];
+  /** Exact memory type, applied before the lexical cutoff. */
+  type?: string;
   limit?: number;
   /** Include deprecated/superseded memories (default false). */
   includeDeprecated?: boolean;
@@ -40,7 +42,7 @@ export function recall(vault: Vault, query: string, options: RecallOptions = {},
   if (!Number.isFinite(now.getTime())) throw new RangeError("Recall requires a valid date.");
   const limit = options.limit ?? 10;
   const raw = searchCandidates(vault, query, {
-    tier: options.tier, limit: limit * 3, includeDeprecated: options.includeDeprecated,
+    tier: options.tier, type: options.type, limit: limit * 3, includeDeprecated: options.includeDeprecated,
   }, (id) => {
     const fm = getMemory(vault, id)?.frontmatter;
     if (!fm || (!options.includeDeprecated && fm.status === "deprecated")) return false;

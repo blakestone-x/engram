@@ -303,6 +303,8 @@ program
   .argument("<query...>", "query terms")
   .description("Agent-facing retrieval: relevance blended with retention and reinforcement")
   .option("--limit <n>", "max results (non-negative integer)", parseCount("--limit"), 10)
+  .addOption(new Option("--tier <tier>", "restrict to one tier").choices(TIERS))
+  .option("--type <type>", "filter by exact, non-blank type", parseMemoryType)
   .option("--as-of <date>", "evaluate memory as of a past date (YYYY-MM-DD)")
   .option("--include-deprecated", "include deprecated/superseded memories")
   .option("--scope <scope>", "restrict to a namespace (plus global/unscoped memories)", parseScope)
@@ -315,6 +317,8 @@ program
     const vault = resolveVault(opts.dir);
     const hits = recall(vault, query.join(" "), {
       limit: opts.limit,
+      tier: opts.tier,
+      type: opts.type,
       asOf,
       includeDeprecated: Boolean(opts.includeDeprecated),
       scope: opts.scope,
@@ -336,6 +340,7 @@ program
   .option("--strict-budget", "skip entries that exceed the estimated budget; emit only Markdown on stdout unless --json")
   .addOption(new Option("--tier <tier>", "restrict to one tier").choices(TIERS))
   .option("--scope <scope>", "restrict to a namespace (plus global/unscoped memories)", parseScope)
+  .option("--type <type>", "filter by exact, non-blank type", parseMemoryType)
   .option("--body", "include a short body excerpt under each entry")
   .option("--json", "output JSON (text + used + tokensEstimate)")
   .option("-d, --dir <dir>", "vault directory")
@@ -346,6 +351,7 @@ program
       strictBudget: Boolean(opts.strictBudget),
       tier: opts.tier as Tier | undefined,
       scope: opts.scope,
+      type: opts.type,
       includeBody: Boolean(opts.body),
     });
     if (opts.json) return console.log(JSON.stringify(pack, null, 2));

@@ -51,6 +51,25 @@ describe("scope / namespacing", () => {
     expect(hits.map((hit) => hit.title).sort()).toEqual(["Legacy", "Local", "Shared"]);
   });
 
+  it("filters by type before the recall and context candidate limits and reinforcement", () => {
+    const v = makeTempVault();
+    const filter = { tier: "semantic" as const, type: "decision", scope: "red" };
+    // With maxItems=1, packing considers at most nine lexical candidates.
+    for (let i = 0; i < 10; i++) {
+      addMemory(v, { ...filter, type: "note", title: `Quartz quartz ${i}`, body: "quartz" });
+    }
+    addMemory(v, { ...filter, tier: "working", title: "Quartz draft", body: "quartz" });
+    addMemory(v, { ...filter, scope: "blue", title: "Quartz alternate", body: "quartz" });
+    const target = addMemory(v, { ...filter, title: "Decision", body: "choose quartz" });
+    const id = target.frontmatter.id;
+    expect(search(v, "quartz", { limit: 9 }).map(h => h.id)).not.toContain(id);
+    const pack = packContext(v, "quartz", { ...filter, maxItems: 1 });
+    expect(pack.used.map(h => h.id)).toEqual([id]);
+    const hits = recall(v, "quartz", { ...filter, limit: 1, reinforce: true });
+    expect(hits.map(h => h.id)).toEqual([id]);
+    expect(listMemories(v).filter(m => m.frontmatter.strength > 0).map(m => m.frontmatter.id)).toEqual([id]);
+  });
+
   it("reinforces identical content only in the namespace that added it", () => {
     const v = makeTempVault();
     const note = { title: "Water orchids", body: "Only on Sundays", tier: "working" as const };

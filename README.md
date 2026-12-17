@@ -66,7 +66,9 @@ For piped notes, use `engram add --title "Shift handoff" --body -`. If stdin is 
 
 `add --importance` (or `-i`) takes a whole number from 1 to 10 and defaults to 5. By default, scores of 8 or higher protect the note from automatic deprecation. Invalid values stop the command before it writes a note.
 
-Use `--tier` with `add`, `search`, or `context`: `working` (the default for new notes), `episodic`, `semantic`, or `procedural`.
+Use `--tier` with `add`, `search`, `recall`, or `context`: `working` (the default for new notes), `episodic`, `semantic`, or `procedural`.
+
+Use the same exact `--type` label across these commands. For example, `engram recall "checkout" --tier semantic --type decision --limit 1` returns the best matching semantic decision. Both filters apply before ranking and optional reinforcement. Use `engram context "checkout" --tier semantic --type decision` to pack only those decisions into a prompt.
 
 If an older `add` saved a note in a misspelled folder, run `engram doctor --check-unindexed --dir ../agent-memory`. This separate read-only scan looks for visible `.md` files outside the four tier folders with an explicit YAML ID, title, and unknown tier. It skips hidden paths, symlinks and malformed frontmatter. It lists quoted relative paths and flags IDs shared with other candidates or notes in tier folders. It does not print note text. Candidates or unreadable paths cause exit status 1. Resolve duplicate IDs first, then correct the tier and move the note into the matching folder without overwriting another file. Run ordinary `engram doctor` afterward.
 
@@ -97,6 +99,8 @@ The stdio MCP server exposes five tools:
 | `engram_remember` | Write a memory with optional tier, scope, and provenance fields. |
 | `engram_reinforce` | Increase a memory's strength and reset its decay clock. |
 | `engram_stats` | Report vault-wide counts, retention, and memories nearing deprecation. |
+
+Both `engram_context` and `engram_recall` take optional `tier`, `type` (exact label), and `scope` filters. Omit them for the usual cross-tier, cross-namespace results.
 
 After building and creating a vault, point your MCP client's configuration at the built server. For clients that use `mcpServers` JSON, such as Claude Desktop and Cursor:
 
