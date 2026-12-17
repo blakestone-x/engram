@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -638,6 +638,44 @@ async function main() {
       }, undefined, { timeout: 5_000 }));
       assert.notEqual(noFit.isError, true);
       assert.deepEqual(noFit.content, [{ type: "text", text: "" }]);
+
+      // Keep the same initialized MCP process running across completed CLI edits.
+      const externalTitle = "Watercolor pamphlet";
+      const externalBody = "The pamphlet is in the green cabinet.";
+      const createExternal = () => cli([
+        "add", "--title", externalTitle, "--body", externalBody, "--dir", mcpVault,
+      ]);
+      const externalHits = () => Recall.parse(decode(cli([
+        "recall", externalTitle, "--json", "--dir", mcpVault,
+      ])));
+      createExternal();
+      const [external] = externalHits();
+      assert.ok(external);
+      assert.ok((await callTool(client, "engram_context", { query: externalTitle })).includes(external.id));
+      assert.ok((await callTool(client, "engram_recall", { query: externalTitle })).includes(external.id));
+      assert.match(await callTool(client, "engram_stats", {}), /^Vault: 5 memories/);
+
+      cli(["reinforce", external.id, "--dir", mcpVault]);
+      assert.match(await callTool(client, "engram_reinforce", { id: external.id }), /strength 2/);
+      assert.equal(externalHits()[0]?.strength, 2);
+
+      const path = z.object({ path: z.string() }).parse(decode(cli([
+        "show", external.id, "--json", "--dir", mcpVault,
+      ]))).path;
+      const note = join(mcpVault, path);
+      renameSync(note, note + ".bak");
+      assert.match(await callTool(client, "engram_reinforce", { id: external.id }), /^No memory with id /);
+      assert.equal(existsSync(note), false, "MCP reinforcement restored a removed note");
+      assert.match(await callTool(client, "engram_recall", { query: externalTitle }), /^No matches/);
+      assert.match(await callTool(client, "engram_stats", {}), /^Vault: 4 memories/);
+
+      createExternal();
+      const [replacement] = externalHits();
+      assert.ok(replacement && replacement.id !== external.id);
+      const deduped = await callTool(client, "engram_remember", { title: externalTitle, content: externalBody });
+      assert.ok(deduped.includes(replacement.id));
+      assert.equal(externalHits().length, 1);
+
     } finally {
       await (connected ? client.close() : transport.close());
     }

@@ -24,6 +24,7 @@ import {
   packContext,
   parseCalendarDate,
   recall,
+  refreshStore,
   reinforce,
   vaultStats,
   type Tier,
@@ -54,6 +55,12 @@ async function main(): Promise<void> {
   const vault = resolveVault();
   const server = new McpServer({ name: "engram", version: "0.3.0" });
 
+  // Unlike the one-shot CLI, this process can outlive external edits.
+  function refreshedVault(): Vault {
+    refreshStore(vault.root);
+    return vault;
+  }
+
   server.tool(
     "engram_context",
     "Retrieve a compact, token-budgeted block of the most relevant memories for a query, formatted to drop straight into a prompt. Call this BEFORE acting so the agent works with what it already knows. Returns markdown.",
@@ -66,7 +73,7 @@ async function main(): Promise<void> {
       ...retrievalFilters,
     },
     async ({ query, budget, strict_budget, ...filters }) => {
-      const pack = packContext(vault, query, { budget: budget ?? 1500, strictBudget: strict_budget, ...filters });
+      const pack = packContext(refreshedVault(), query, { budget: budget ?? 1500, strictBudget: strict_budget, ...filters });
       const text = strict_budget || pack.used.length
         ? pack.text
         : `No relevant memories for "${query}".`;
@@ -88,7 +95,7 @@ async function main(): Promise<void> {
       if (as_of !== undefined && !asOf) {
         return { isError: true, content: [{ type: "text", text: "as_of requires a valid date (YYYY-MM-DD)." }] };
       }
-      const hits = recall(vault, query, { limit: limit ?? 8, asOf, ...filters });
+      const hits = recall(refreshedVault(), query, { limit: limit ?? 8, asOf, ...filters });
       if (hits.length === 0) return { content: [{ type: "text", text: `No matches for "${query}".` }] };
       const lines = hits.map(
         (h) => `- [${h.tier}] ${h.title} (id ${h.id}, retention ${(h.retention * 100).toFixed(0)}%, x${h.strength})\n    ${h.snippet}`,
@@ -113,7 +120,7 @@ async function main(): Promise<void> {
       visibility: z.enum(["private", "shared", "global"]).optional(),
     },
     async ({ title, content, tier, type, importance, tags, summary, scope, author, visibility }) => {
-      const memory = addMemory(vault, {
+      const memory = addMemory(refreshedVault(), {
         title,
         tier: (tier as Tier) ?? "working",
         type: type ?? "note",
@@ -136,7 +143,7 @@ async function main(): Promise<void> {
     "Reinforce a memory by id when it proved useful. This raises its strength and resets its forgetting curve (spaced repetition), so memory the agent keeps using stays sharp while the rest fades.",
     { id: z.string().describe("Memory id, e.g. from engram_recall.") },
     async ({ id }) => {
-      const [m] = reinforce(vault, [id], "mcp");
+      const [m] = reinforce(refreshedVault(), [id], "mcp");
       if (!m) return { content: [{ type: "text", text: `No memory with id ${id}.` }] };
       return { content: [{ type: "text", text: `Reinforced ${id} -> strength ${m.frontmatter.strength}.` }] };
     },
@@ -147,7 +154,7 @@ async function main(): Promise<void> {
     "Summarize the vault: how many memories per tier, average retention, and how many are decaying soon.",
     {},
     async () => {
-      const s = vaultStats(vault);
+      const s = vaultStats(refreshedVault());
       const tiers = Object.entries(s.byTier).map(([t, n]) => `${t} ${n}`).join(", ");
       const text =
         `Vault: ${s.total} memories (${tiers}). ` +

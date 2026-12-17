@@ -22,6 +22,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Long-running MCP servers now see completed vault note changes from the CLI or an editor without restarting.
+
 - Recall now ranks by retention and strength before applying the result limit. Small limits could previously omit the best match and reinforce a different memory.
 
 - JSONL import and preview reject blank or malformed IDs instead of silently creating new notes on every import.

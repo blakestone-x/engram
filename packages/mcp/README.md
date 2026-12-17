@@ -98,6 +98,13 @@ This is an estimate, not a model tokenizer, and it doesn't include transport mar
 
 The `as_of` option evaluates retention and expiry at a supplied date but does not reconstruct past memory contents or status. See [the memory model](../../docs/MEMORY-MODEL.md).
 
+## Sharing the vault with the CLI or an editor
+
+The MCP server checks for Markdown changes before each valid tool call. Completed
+writes and removals from another process can be seen without restarting the
+server, including when a call would update an existing note. These checks do not
+lock the vault or make simultaneous writes to the same note safe.
+
 ## Maintenance
 
 Run the decay and consolidation passes on a schedule (cron, a CI job, or by
