@@ -85,7 +85,18 @@ forgetting curve keeps it from drowning in stale notes.
 
 `engram_context` and `engram_recall` accept a `scope` filter; `engram_remember` can store one. `engram_stats` is vault-wide and `engram_reinforce` addresses a memory by ID without a scope check. An omitted query scope sees all namespaces. Use these tools with trusted agents; scopes are not access controls.
 
-Context budgets are approximate character-based estimates; the first result may exceed the requested budget. The `as_of` option evaluates retention and expiry at a supplied date but does not reconstruct past memory contents or status. See [the memory model](../../docs/MEMORY-MODEL.md).
+By default the first result can exceed the requested budget. Set `strict_budget: true` on
+`engram_context` to skip oversized matches and try shorter ones. For example:
+
+```json
+{"query":"customer email","budget":100,"strict_budget":true}
+```
+
+Strict mode counts the complete Markdown block, including the heading and line breaks, at roughly
+four characters per token. It returns a single empty text block when no match fits (or no match exists).
+This is an estimate, not a model tokenizer, and it doesn't include transport markup.
+
+The `as_of` option evaluates retention and expiry at a supplied date but does not reconstruct past memory contents or status. See [the memory model](../../docs/MEMORY-MODEL.md).
 
 ## Maintenance
 

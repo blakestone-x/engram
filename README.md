@@ -94,7 +94,7 @@ The stdio MCP server exposes five tools:
 
 | Tool | Purpose |
 |---|---|
-| `engram_context` | Retrieve a compact memory block with an approximate token budget (not a hard limit). |
+| `engram_context` | Retrieve a compact memory block; set `strict_budget: true` to stay within the estimated budget. |
 | `engram_recall` | Return hits ranked by lexical relevance, retention, and reinforcement. |
 | `engram_remember` | Write a memory with optional tier, scope, and provenance fields. |
 | `engram_reinforce` | Increase a memory's strength and reset its decay clock. |

@@ -9,6 +9,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - CLI `recall` now supports `--tier`. Both `recall` and `context` accept `--type` to select an exact memory type before ranking, reinforcement or prompt packing. The MCP equivalents accept the same tier and type filters.
+- MCP `engram_context` now accepts `strict_budget: true` to keep the Markdown block within the estimated budget. The default remains unchanged.
 
 ### Changed
 

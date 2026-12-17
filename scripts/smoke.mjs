@@ -578,6 +578,16 @@ async function main() {
     console.log("Consolidation: same-scope, other-scope, global and unscoped CLI context passed");
 
     cli(["init", mcpVault]);
+    const query = "ceramic lighthouse";
+    const rankedVault = openVault(mcpVault);
+    const oversized = addMemory(rankedVault, {
+      title: ("ceramic lighthouse ").repeat(25).trim(), tier: "semantic", type: "reference", importance: 10,
+      summary: "Synthetic lighthouse exhibit details.",
+    });
+    const compact = addMemory(rankedVault, {
+      title: "Lighthouse hours", tier: "semantic", summary: "Open on Saturdays.",
+    });
+    const budget = 100;
     const transport = new StdioClientTransport({
       command: process.execPath, args: [MCP, "--vault", mcpVault],
     });
@@ -612,7 +622,22 @@ async function main() {
       }
       assert.match(await callTool(client, "engram_reinforce", { id }), /strength 1/);
       assert.match(await callTool(client, "engram_recall", { query: "MCP smoke memory" }), /x1\)/);
-      assert.match(await callTool(client, "engram_stats", {}), /^Vault: 2 memories/);
+      assert.match(await callTool(client, "engram_stats", {}), /^Vault: 4 memories/);
+      const soft = await callTool(client, "engram_context", { query, budget });
+      assert.ok(soft.includes(oversized.frontmatter.id), "Fixture did not rank its oversized memory first");
+      assert.ok(Math.ceil(soft.length / 4) > budget);
+      const strict = await callTool(client, "engram_context", { query, budget, strict_budget: true });
+      assert.ok(!strict.includes(oversized.frontmatter.id), "Strict MCP context kept an oversized match");
+      assert.match(strict, /^# Recalled memory for: ceramic lighthouse\n\n-/);
+      assert.ok(strict.includes(compact.frontmatter.id), "Strict MCP context skipped the fitting match");
+      assert.ok(Math.ceil(strict.length / 4) <= budget);
+      const strictCli = cli(["context", query, "--strict-budget", "--budget", String(budget), "--dir", mcpVault]);
+      assert.equal(strict, strictCli);
+      const noFit = ToolResult.parse(await client.callTool({
+        name: "engram_context", arguments: { query, budget, strict_budget: true, type: "reference" },
+      }, undefined, { timeout: 5_000 }));
+      assert.notEqual(noFit.isError, true);
+      assert.deepEqual(noFit.content, [{ type: "text", text: "" }]);
     } finally {
       await (connected ? client.close() : transport.close());
     }

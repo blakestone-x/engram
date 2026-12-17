@@ -60,11 +60,14 @@ async function main(): Promise<void> {
     {
       query: z.string().describe("What the agent is about to do or reason about."),
       budget: z.number().int().min(100).max(8000).optional().describe("Approximate token budget (default 1500)."),
+      strict_budget: z.boolean().optional().describe(
+        "Keep the Markdown block within the estimate, skipping oversized matches; returns empty text if none fit.",
+      ),
       ...retrievalFilters,
     },
-    async ({ query, budget, ...filters }) => {
-      const pack = packContext(vault, query, { budget: budget ?? 1500, ...filters });
-      const text = pack.used.length
+    async ({ query, budget, strict_budget, ...filters }) => {
+      const pack = packContext(vault, query, { budget: budget ?? 1500, strictBudget: strict_budget, ...filters });
+      const text = strict_budget || pack.used.length
         ? pack.text
         : `No relevant memories for "${query}".`;
       return { content: [{ type: "text", text }] };
