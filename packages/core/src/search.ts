@@ -25,7 +25,7 @@ import { appendRun } from "./vault.js";
 import { storeMemories, storeSignature } from "./store.js";
 import type { FieldStats, IndexedDoc, IndexFile, Memory, SearchHit, SearchOptions, Vault } from "./types.js";
 
-const INDEX_VERSION = 3; // Rebuild older entries lacking scope and visibility.
+const INDEX_VERSION = 4; // Older indexes do not record their stemming mode.
 const FIELDS = ["title", "summary", "body"] as const;
 type Field = (typeof FIELDS)[number];
 
@@ -114,6 +114,7 @@ export function buildIndex(vault: Vault, log = false): IndexFile {
   const sig = storeSignature(vault.root);
   const index: IndexFile = {
     version: INDEX_VERSION,
+    stemming: stem,
     builtAt: new Date().toISOString(),
     count: 0,
     fieldAvgdl: emptyFieldStats<number>(() => 0),
@@ -164,20 +165,25 @@ function reconcile(vault: Vault, index: IndexFile): IndexFile {
   return index;
 }
 
-/** Load the index, rebuilding on version change and reconciling incremental edits. */
+function compatible(vault: Vault, index: IndexFile | null): index is IndexFile {
+  return index !== null && index.version === INDEX_VERSION &&
+    index.stemming === vault.config.search.stemming && Boolean(index.fieldAvgdl);
+}
+
+/** Rebuild when the index format or tokenizer changes; otherwise reconcile edits. */
 export function ensureIndex(vault: Vault): IndexFile {
   const cached = indexCache.get(vault.root);
-  if (cached) return reconcile(vault, cached);
+  if (cached) return compatible(vault, cached) ? reconcile(vault, cached) : buildIndex(vault);
 
   const path = indexPath(vault);
   if (!existsSync(path)) return buildIndex(vault);
-  let parsed: IndexFile;
+  let parsed: IndexFile | null;
   try {
-    parsed = JSON.parse(readFileSync(path, "utf8")) as IndexFile;
+    parsed = JSON.parse(readFileSync(path, "utf8")) as IndexFile | null;
   } catch {
     return buildIndex(vault);
   }
-  if (parsed.version !== INDEX_VERSION || !parsed.fieldAvgdl) return buildIndex(vault);
+  if (!compatible(vault, parsed)) return buildIndex(vault);
   indexCache.set(vault.root, parsed);
   return reconcile(vault, parsed);
 }

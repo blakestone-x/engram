@@ -237,6 +237,8 @@ export interface FieldStats<T> {
 
 export interface IndexFile {
   version: number;
+  /** Stemming mode used to tokenize the indexed documents. */
+  stemming: boolean;
   builtAt: string;
   count: number;
   /** Average length per field, for BM25F length normalization. */

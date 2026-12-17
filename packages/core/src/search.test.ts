@@ -50,6 +50,18 @@ describe("search / BM25", () => {
     expect(hits[0].tier).toBe("episodic");
   });
 
+  it("rebuilds the cached index when stemming changes in either direction", () => {
+    const vault = makeTempVault();
+    const note = addMemory(vault, { title: "Routing worksheets", tier: "semantic" });
+    const ids = (query: string) => search(vault, query).map((hit) => hit.id);
+    expect(ids("rout")).toEqual([note.frontmatter.id]);
+    vault.config.search.stemming = false;
+    expect(ids("routing")).toEqual([note.frontmatter.id]);
+    expect(ids("rout")).toEqual([]);
+    vault.config.search.stemming = true;
+    expect(ids("rout")).toEqual([note.frontmatter.id]);
+  });
+
   it("empty query returns []", () => {
     const vault = makeTempVault();
     addMemory(vault, { title: "Anything", tier: "working", body: "some body" });

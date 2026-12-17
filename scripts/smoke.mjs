@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { z } from "zod";
-import { addMemory, createServer, initVault, openVault, writeMemory } from "@engram/core";
+import { addMemory, createServer, initVault, openVault, saveConfig, writeMemory } from "@engram/core";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CLI = join(ROOT, "packages", "cli", "dist", "index.js");
@@ -611,6 +611,28 @@ async function main() {
     ])));
     assert.deepEqual(stillValid.map(hit => hit.id), timed.slice(1).map(note => note.frontmatter.id));
     console.log("Dated observations stayed out of durable CLI consolidation");
+
+    const stemDir = join(temporaryRoot, "stemming-vault");
+    cli(["init", stemDir]);
+    const stemNote = z.object({ id: z.string(), path: z.string() }).parse(decode(
+      cli(["add", "--title", "Routing worksheets", "--json", "--dir", stemDir]),
+    ));
+    const stemVault = openVault(stemDir);
+    const originalNote = readFileSync(join(stemDir, stemNote.path));
+    /** @param {string} term */
+    const stemSearch = (term) => z.array(z.object({ id: z.string() })).parse(decode(
+      cli(["search", term, "--json", "--dir", stemDir]),
+    )).map((hit) => hit.id);
+    assert.deepEqual(stemSearch("rout"), [stemNote.id]);
+    stemVault.config.search.stemming = false;
+    saveConfig(stemVault.root, stemVault.config);
+    assert.deepEqual(stemSearch("routing"), [stemNote.id]);
+    assert.deepEqual(stemSearch("rout"), []);
+    stemVault.config.search.stemming = true;
+    saveConfig(stemVault.root, stemVault.config);
+    assert.deepEqual(stemSearch("rout"), [stemNote.id]);
+    assert.deepEqual(readFileSync(join(stemDir, stemNote.path)), originalNote);
+    console.log("CLI search rebuilds the derived index on stemming changes without editing notes");
 
     cli(["init", mcpVault]);
     const query = "ceramic lighthouse";

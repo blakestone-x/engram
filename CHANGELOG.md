@@ -22,6 +22,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Search automatically rebuilds its derived index when the vault's stemming setting changes. Markdown notes are unchanged.
+
 - Long-running MCP servers now see completed vault note changes from the CLI or an editor without restarting.
 
 - Recall now ranks by retention and strength before applying the result limit. Small limits could previously omit the best match and reinforce a different memory.
