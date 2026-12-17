@@ -2,18 +2,19 @@ import { afterEach, describe, expect, it } from "vitest";
 import { runConsolidation } from "./consolidate.js";
 import { addMemory, listMemories, writeMemory } from "./vault.js";
 import { cleanupTempDirs, makeTempVault } from "./_testutil.js";
-import type { Vault } from "./types.js";
+import type { Frontmatter, Vault } from "./types.js";
 
 afterEach(cleanupTempDirs);
 
 const CREATED = "2026-01-01";
 
 /** Seed N episodic memories sharing tokens, aged + reinforced enough to be eligible. */
-function seedCluster(vault: Vault, n: number) {
+function seedCluster(vault: Vault, n: number, audience: Pick<Frontmatter, "scope" | "visibility"> = {}) {
   const ids: string[] = [];
   for (let i = 0; i < n; i += 1) {
     const m = addMemory(vault, {
       title: `Routing failover incident ${i}`,
+      ...audience,
       tier: "episodic",
       type: "observation",
       summary: "routing failover timeout incident on the dispatch gateway",
@@ -66,6 +67,27 @@ describe("runConsolidation", () => {
     for (const id of ids) {
       expect(byId.get(id)?.frontmatter.status).toBe("consolidated");
     }
+  });
+
+  it("only consolidates sources with the same namespace and visibility", () => {
+    const vault = makeTempVault();
+    const privateIds = seedCluster(vault, 3, { scope: "alpha", visibility: "private" });
+    const globalIds = seedCluster(vault, 3, { scope: "alpha", visibility: "global" });
+    const unrelated = seedCluster(vault, 2, { scope: "beta", visibility: "private" });
+    const now = nowAfter(60);
+    const dryRun = runConsolidation(vault, {}, now);
+    expect(dryRun.eligible).toBe(8);
+    expect(dryRun.clusters).toHaveLength(2);
+    const result = runConsolidation(vault, { apply: true }, now);
+    expect(result.written).toBe(2);
+    const notes = listMemories(vault);
+    for (const [visibility, ids] of [["private", privateIds], ["global", globalIds]] as const) {
+      const semantic = notes.find(m => m.frontmatter.tier === "semantic" && m.frontmatter.visibility === visibility);
+      expect(semantic?.frontmatter.scope).toBe("alpha");
+      expect(semantic?.frontmatter.links.map(link => link.to).sort()).toEqual([...ids].sort());
+    }
+    expect(notes.filter(m => unrelated.includes(m.frontmatter.id)).map(m => m.frontmatter.status))
+      .toEqual(["active", "active"]);
   });
 
   it("ignores memories younger than minAgeDays", () => {

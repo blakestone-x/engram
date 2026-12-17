@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { z } from "zod";
-import { addMemory, createServer, initVault, openVault } from "@engram/core";
+import { addMemory, createServer, initVault, openVault, writeMemory } from "@engram/core";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CLI = join(ROOT, "packages", "cli", "dist", "index.js");
@@ -545,6 +545,37 @@ async function main() {
     assert.ok(consolidation.eligible > 0 && consolidation.clusters.length > 0);
     assert.equal(snapshot(starter), before, "Dry-run changed starter-vault files");
     console.log("Starter vault: 14 memories, integrity, clusters, and unchanged dry-runs passed");
+
+    const scopedVault = initVault(join(temporaryRoot, "consolidation-scope"));
+    for (const visibility of /** @type {const} */ (["private", "global", undefined])) {
+      for (let i = 1; i <= 3; i++) {
+        const source = addMemory(scopedVault, {
+          title: `synthetic relay signal checksum ${i}`,
+          tier: "episodic", scope: visibility ? "alpha" : undefined, visibility,
+          body: `${visibility ?? "unscoped"} clock drift near the synthetic relay signal checksum`,
+        });
+        source.frontmatter.created = "2020-01-01";
+        source.frontmatter.strength = 3;
+        writeMemory(scopedVault, source);
+      }
+    }
+    const scopedSummary = Consolidation.parse(decode(cli([
+      "consolidate", "--json", "--apply", "--dir", scopedVault.root,
+    ])));
+    assert.equal(scopedSummary.written, 3);
+    /** @param {string} query @param {string} [scope] */
+    function scopedContext(query, scope) {
+      return Context.parse(decode(cli([
+        "context", query, "--tier", "semantic",
+        ...(scope ? ["--scope", scope] : []), "--body", "--json", "--dir", scopedVault.root,
+      ]))).text;
+    }
+    assert.match(scopedContext("private", "alpha"), /private clock drift/);
+    assert.equal(scopedContext("private", "beta"), "");
+    assert.match(scopedContext("global", "beta"), /global clock drift/);
+    assert.match(scopedContext("unscoped", "beta"), /unscoped clock drift/);
+    assert.match(scopedContext("private"), /private clock drift/);
+    console.log("Consolidation: same-scope, other-scope, global and unscoped CLI context passed");
 
     cli(["init", mcpVault]);
     const transport = new StdioClientTransport({

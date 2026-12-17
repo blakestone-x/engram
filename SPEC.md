@@ -167,8 +167,8 @@ elapsed: `max(0, stability * ln(1/deprecateThreshold) - elapsedDays)` (null if p
 2. Tokenize `title + summary + body` → lowercased tokens length ≥ 3 (letters/digits, with internal underscores or hyphens), minus a stopword
    set, capped at 80 unique tokens per memory. Apply Porter stemming when `search.stemming` is enabled.
 3. Greedy cluster by **Jaccard similarity** ≥ `clusterThreshold` (default **0.18**): for each
-   memory, join the first existing cluster whose token set passes the threshold, else start a
-   new cluster.
+   memory, join the first existing cluster with identical scope and visibility whose token set
+   passes the threshold, else start a new cluster.
 4. Keep clusters with `size >= minClusterSize` (default **3**). Cap at `maxPerRun` (default 3)
    clusters per run.
 5. For each kept cluster, synthesize one **semantic** memory:
@@ -177,8 +177,11 @@ elapsed: `max(0, stability * ln(1/deprecateThreshold) - elapsedDays)` (null if p
      truncated to 180 characters, plus a `## Sources` count.
    - `links`: one `{ to: <source id>, rel: informed_by }` per source.
    - frontmatter: `tier: semantic, status: active, confidence: medium, importance: 6,
-     strength: 0`.
+     strength: 0`, plus the shared scope and visibility, if set.
 6. In `--apply`: write the semantic file, set each source's `status: consolidated`, and append a `consolidate` run-log event. Dry-run reports the planned clusters only.
+
+Existing consolidated notes are not migrated or re-scoped by this pass. Review their
+sources before treating them as namespaced.
 
 Consolidation stops at semantic. `engram promote <id>` explicitly changes a memory to
 procedural; direct CLI/library/MCP writes can also choose that tier. Human review is a

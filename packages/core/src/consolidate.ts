@@ -29,7 +29,10 @@ interface Candidate {
   labels: Map<string, string>;
 }
 
+type Audience = Pick<Memory["frontmatter"], "scope" | "visibility">;
+
 interface Cluster {
+  audience: Audience;
   tokens: Set<string>;
   members: Candidate[];
 }
@@ -62,9 +65,13 @@ function eligible(vault: Vault, now: Date): Candidate[] {
 function cluster(candidates: Candidate[], threshold: number): Cluster[] {
   const clusters: Cluster[] = [];
   for (const cand of candidates) {
-    let target = clusters.find((cl) => jaccard(cl.tokens, cand.tokens) >= threshold);
+    const { scope, visibility } = cand.memory.frontmatter;
+    let target = clusters.find((cl) =>
+      cl.audience.scope === scope && cl.audience.visibility === visibility &&
+      jaccard(cl.tokens, cand.tokens) >= threshold
+    );
     if (!target) {
-      target = { tokens: new Set(cand.tokens), members: [] };
+      target = { audience: { scope, visibility }, tokens: new Set(cand.tokens), members: [] };
       clusters.push(target);
     }
     target.members.push(cand);
@@ -134,6 +141,7 @@ export function runConsolidation(
       const semantic = addMemory(vault, {
         title,
         tier: "semantic",
+        ...cl.audience,
         type: "observation",
         confidence: "medium",
         importance: 6,
