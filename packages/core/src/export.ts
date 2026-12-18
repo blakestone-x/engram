@@ -9,6 +9,7 @@
  * plus `body`.
  */
 
+import { createHash } from "node:crypto";
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { quotePath } from "./doctor.js";
@@ -20,6 +21,29 @@ import type { Memory, Vault } from "./types.js";
 /** Imports use IDs as a component of filenames on all supported platforms. */
 function hasUnsupportedIdCharacters(id: string): boolean {
   return /[<>:"/\\|?*\u0000-\u001f]/u.test(id);
+}
+
+// Leave room within a 255-byte filename for .md, a numeric collision suffix
+// (up to 17 bytes), and writeMemory's 13-byte temporary suffix.
+const IMPORT_STEM_BYTES = 222;
+
+function importStem(title: string, id: string): string {
+  const slug = slugify(title);
+  const stem = `${slug}-${id}`;
+  if (Buffer.byteLength(stem, "utf8") <= IMPORT_STEM_BYTES) return stem;
+  // Only the filename is shortened. IDs remain exact merge keys and link targets.
+  return `${slug}-${createHash("sha256").update(id).digest("hex")}`;
+}
+
+function checkImportPath<T>(operation: () => T): T {
+  try {
+    return operation();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENAMETOOLONG") {
+      throw new SyntaxError("Cannot import: destination path is too long. Try a vault in a shorter directory path.");
+    }
+    throw error;
+  }
 }
 
 /** Export every memory as JSON-Lines (one self-contained memory per line). */
@@ -139,10 +163,11 @@ export function importJsonl(
     }
     // Distinct title/ID splits can produce the same filename. Reserve paths
     // portably within the batch and respect even unindexed entries on disk.
-    const stem = `${frontmatter.tier}/${slugify(frontmatter.title)}-${frontmatter.id}`;
+    const stem = `${frontmatter.tier}/${importStem(frontmatter.title, frontmatter.id)}`;
     let rel = `${stem}.md`;
     let suffix = 2;
-    while (reserved.has(pathKey(rel)) || lstatSync(join(vault.root, rel), { throwIfNoEntry: false })) {
+    while (reserved.has(pathKey(rel)) ||
+      checkImportPath(() => lstatSync(join(vault.root, rel), { throwIfNoEntry: false }))) {
       rel = `${stem}-${suffix++}.md`;
     }
     if (obj.id === undefined) generatedIds += 1;
@@ -151,7 +176,7 @@ export function importJsonl(
     pending.set(frontmatter.id, { frontmatter, body, path: rel, absPath: join(vault.root, rel) });
   }
   if (!options.dryRun) {
-    for (const memory of pending.values()) writeMemory(vault, memory);
+    for (const memory of pending.values()) checkImportPath(() => writeMemory(vault, memory));
   }
   const result = { imported: pending.size, skipped: skippedExisting + skippedRepeated };
   if (!options.withCounts) return result;

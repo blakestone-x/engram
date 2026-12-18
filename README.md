@@ -235,6 +235,9 @@ Reimporting a bundle with stable IDs skips notes already in the vault;
 an apply may still refresh the derived search index.
 If a generated filename is already taken on disk or in the bundle, Engram
 adds a numeric suffix (e.g. `-2.md`) rather than replacing a note.
+For very long IDs, an imported filename uses a fixed-length hash of
+the ID instead of the full ID. The stored ID, links, and merge behavior do
+not change. Filesystem limits on the full vault path still apply.
 Both modes check the full bundle before writing: invalid JSON, non-object
 rows, non-string bodies, or invalid filename characters in IDs stop the
 import with a line number. Blank lines

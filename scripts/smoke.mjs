@@ -616,6 +616,57 @@ async function main() {
     }
     console.log("Export rejects temporary IDs; stable IDs round-trip without repeat imports");
 
+    const longIdSource = initVault(join(temporaryRoot, "long-id-source")).root;
+    const longIdDestination = initVault(join(temporaryRoot, "long-id-destination")).root;
+    const asciiId = `catalog-${"x".repeat(300)}`;
+    const unicodeId = `catalog-${"é".repeat(120)}`; // short in characters, oversized in UTF-8
+    /** @param {string} id @param {string} title @param {string} body @param {{ to: string, rel: string }[]} [links] */
+    const note = (id, title, body, links = []) => [
+      "---", `id: ${JSON.stringify(id)}`, `title: ${title}`, "tier: working",
+      "summary: Synthetic backup example", `links: ${JSON.stringify(links)}`, "---", body, "",
+    ].join("\n");
+    writeFileSync(join(longIdSource, "working", "ascii.md"), note(asciiId, "Archive sample", "Catalog entry.",
+      [{ to: "working/unicode.md", rel: "related" }]));
+    writeFileSync(join(longIdSource, "working", "unicode.md"), note(unicodeId, "Ceramic sample", "Glaze entry.",
+      [{ to: asciiId, rel: "related" }]));
+    const sourceBefore = snapshot(longIdSource);
+    const bundleWithLongIds = join(temporaryRoot, "long-id.jsonl");
+    assert.match(cli(["export", "--dir", longIdSource, "--out", bundleWithLongIds]), /Exported 2 memories/);
+    const longBundleBytes = readFileSync(bundleWithLongIds, "utf8");
+    assert.equal(cli(["export", "--dir", longIdSource]), longBundleBytes);
+
+    const collisionPath = join(longIdDestination, "working",
+      `ceramic-sample-${createHash("sha256").update(unicodeId).digest("hex")}.md`);
+    const neighbor = note("neighbor", "Existing note", "Unchanged neighbor.");
+    writeFileSync(collisionPath, neighbor);
+    const longDestinationBefore = snapshot(longIdDestination);
+    const longImportArgs = ["import", bundleWithLongIds, "--dir", longIdDestination, "--json", "--require-ids"];
+    const longCounts = { imported: 2, skipped: 0, skippedExisting: 0, skippedRepeated: 0, generatedIds: 0, suffixedPaths: 1 };
+    assert.deepEqual(decode(cli([...longImportArgs, "--dry-run"])), { dryRun: true, ...longCounts });
+    assert.equal(snapshot(longIdDestination), longDestinationBefore);
+    assert.deepEqual(decode(cli(longImportArgs)), { dryRun: false, ...longCounts });
+
+    const reading = z.object({ frontmatter: z.object({
+      id: z.string(), links: z.array(z.object({ to: z.string(), rel: z.string() })),
+    }), path: z.string(), body: z.string() });
+    const unicodeCopy = reading.parse(decode(cli(["show", unicodeId, "--dir", longIdDestination, "--json"])));
+    assert.deepEqual(unicodeCopy.frontmatter, { id: unicodeId, links: [{ to: asciiId, rel: "related" }] });
+    assert.equal(unicodeCopy.path, `working/ceramic-sample-${createHash("sha256").update(unicodeId).digest("hex")}-2.md`);
+    assert.equal(unicodeCopy.body, "Glaze entry.");
+    const asciiCopy = reading.parse(decode(cli(["show", asciiId, "--dir", longIdDestination, "--json"])));
+    assert.deepEqual(asciiCopy.frontmatter, { id: asciiId, links: [{ to: unicodeId, rel: "related" }] });
+    assert.equal(asciiCopy.body, "Catalog entry.");
+    cli(["doctor", "--dir", longIdDestination]);
+    assert.equal(readFileSync(collisionPath, "utf8"), neighbor);
+    const beforeReplay = snapshot(join(longIdDestination, "working"));
+    assert.deepEqual(decode(cli(longImportArgs)), {
+      dryRun: false, imported: 0, skipped: 2, skippedExisting: 2, skippedRepeated: 0, generatedIds: 0, suffixedPaths: 0,
+    });
+    assert.equal(snapshot(join(longIdDestination, "working")), beforeReplay);
+    assert.equal(snapshot(longIdSource), sourceBefore);
+    assert.equal(readFileSync(bundleWithLongIds, "utf8"), longBundleBytes);
+    console.log("Long portable IDs and links survive CLI export and replay without overwriting colliding files");
+
     const importVault = initVault(join(temporaryRoot, "import-counts")).root;
     const old = z.object({ id: z.string(), path: z.string() }).parse(decode(
       cli(["add", "--dir", importVault, "--title", "Existing ceramic note", "--json"]),
