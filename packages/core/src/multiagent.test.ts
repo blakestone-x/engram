@@ -11,7 +11,7 @@ import { search } from "./search.js";
 import { recall } from "./recall.js";
 import { exportJsonl, importJsonl } from "./export.js";
 import { parseFrontmatter, serializeMemory } from "./frontmatter.js";
-import { addMemory, getMemory, listMemories } from "./vault.js";
+import { addMemory, getMemory, listMemories, writeMemory } from "./vault.js";
 import { inScope } from "./scope.js";
 import { cleanupTempDirs, makeFrontmatter, makeTempVault } from "./_testutil.js";
 
@@ -243,6 +243,20 @@ describe("portable export / import", () => {
     }
     expect(() => exportJsonl(src)).toThrow(/duplicate memory ID.*engram doctor/);
     expect(listMemories(src)).toHaveLength(2);
+  });
+
+  it("does not export unstable read-time IDs, but allows the same note once an ID is persisted", () => {
+    for (const idField of ["", 'id: "  "\n', "id: false\n"]) {
+      const src = makeTempVault();
+      const path = join(src.root, "working", "draft.md");
+      writeFileSync(path, `---\n${idField}title: Draft\ntier: working\n---\nSynthetic text.\n`);
+      const note = getMemory(src, "working/draft.md");
+      expect(note?.body).toBe("Synthetic text.");
+      expect(() => exportJsonl(src)).toThrow(/"working\/draft\.md".*no usable explicit ID/);
+      if (!note) throw new Error("expected the legacy note to remain readable");
+      writeMemory(src, note); // Writing the note persists the previously temporary ID.
+      expect(JSON.parse(exportJsonl(src)).id).toBe(note.frontmatter.id);
+    }
   });
 
   it("rejects a path-looking ID rather than rewriting it or exporting an unimportable note", () => {

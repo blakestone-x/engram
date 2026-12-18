@@ -203,6 +203,11 @@ If two source notes share an ID, export stops before printing a bundle or
 replacing a file chosen with `--out`. Run `engram doctor` in the source vault,
 assign each note a unique ID and check links before retrying. Use `--out`
 rather than shell redirection (`>`), which truncates a file before Engram runs.
+Export stops if a note has no usable explicit `id` in its frontmatter, even if it
+can be read in place. Otherwise fresh exports could assign different merge keys
+to the same note and duplicate it on import. Add a stable, unique `id` to the
+source note and check links before exporting again.
+
 Export also stops if a note's ID contains characters that import cannot use
 in a filename. The error identifies the source note by vault-relative path;
 assign a portable ID and check links before retrying.

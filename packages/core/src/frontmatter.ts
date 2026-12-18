@@ -143,10 +143,18 @@ export function frontmatterFromInput(input: MemoryInput): Frontmatter {
 
 /** Parse a raw `.md` string into frontmatter + body. */
 export function parseFrontmatter(raw: string, fallbackTitle: string): { frontmatter: Frontmatter; body: string } {
+  const { frontmatter, body } = parseFrontmatterWithIdProvenance(raw, fallbackTitle);
+  return { frontmatter, body };
+}
+
+/** A read-time fallback is useful for legacy notes, but is not a portable merge key. */
+export function parseFrontmatterWithIdProvenance(raw: string, fallbackTitle: string) {
   const parsed = matter(raw);
+  const data = parsed.data as Record<string, unknown>;
   return {
-    frontmatter: coerceFrontmatter(parsed.data as Record<string, unknown>, fallbackTitle),
+    frontmatter: coerceFrontmatter(data, fallbackTitle),
     body: parsed.content.replace(/^\n+/, "").trimEnd(),
+    hasExplicitId: asId(data.id) !== null,
   };
 }
 

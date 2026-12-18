@@ -16,7 +16,7 @@
 
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, join, relative, sep } from "node:path";
-import { parseFrontmatter } from "./frontmatter.js";
+import { parseFrontmatterWithIdProvenance } from "./frontmatter.js";
 import type { Memory } from "./types.js";
 import { TIERS } from "./types.js";
 
@@ -29,6 +29,12 @@ interface StoreEntry {
 }
 
 const cache = new Map<string, StoreEntry>();
+// Keep read-time ID provenance out of public Memory objects and JSON.
+const temporaryIds = new WeakSet<Memory>();
+
+export function hasTemporaryId(memory: Memory): boolean {
+  return temporaryIds.has(memory);
+}
 
 function toPosix(p: string): string {
   return p.split(sep).join("/");
@@ -59,8 +65,10 @@ function walkMarkdown(dir: string, onFailure?: ScanFailure): string[] {
 
 export function readMemoryFile(root: string, absPath: string): Memory {
   const raw = readFileSync(absPath, "utf8");
-  const { frontmatter, body } = parseFrontmatter(raw, basename(absPath, ".md"));
-  return { frontmatter, body, absPath, path: toPosix(relative(root, absPath)) };
+  const { frontmatter, body, hasExplicitId } = parseFrontmatterWithIdProvenance(raw, basename(absPath, ".md"));
+  const memory = { frontmatter, body, absPath, path: toPosix(relative(root, absPath)) };
+  if (!hasExplicitId) temporaryIds.add(memory);
+  return memory;
 }
 
 /** Inspect a fresh snapshot for doctor without updating or weakening the store. */
@@ -146,6 +154,7 @@ export function storeGet(root: string, idOrPath: string): Memory | null {
 
 /** Update the cache after a memory file has been written to disk. */
 export function putMemory(root: string, memory: Memory): void {
+  temporaryIds.delete(memory); // The ID is now written in frontmatter.
   const entry = cache.get(root);
   if (!entry || !entry.loaded) return; // next load will pick it up
   const existing = entry.byId.get(memory.frontmatter.id);

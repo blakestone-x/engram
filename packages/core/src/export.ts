@@ -11,7 +11,9 @@
 
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
+import { quotePath } from "./doctor.js";
 import { asId, coerceFrontmatter } from "./frontmatter.js";
+import { hasTemporaryId } from "./store.js";
 import { getMemory, listMemories, slugify, writeMemory } from "./vault.js";
 import type { Memory, Vault } from "./types.js";
 
@@ -24,7 +26,14 @@ function hasUnsupportedIdCharacters(id: string): boolean {
 export function exportJsonl(vault: Vault): string {
   const memories = listMemories(vault);
   const ids = new Set<string>();
-  for (const { frontmatter: { id }, path } of memories) {
+  for (const memory of memories) {
+    const { frontmatter: { id }, path } = memory;
+    if (hasTemporaryId(memory)) {
+      throw new SyntaxError(
+        `Cannot export: memory in ${quotePath(path)} has no usable explicit ID. ` +
+          "Assign a stable ID in its frontmatter and check links before retrying.",
+      );
+    }
     if (hasUnsupportedIdCharacters(id)) {
       throw new SyntaxError(
         `Cannot export: memory ID in ${JSON.stringify(path)} contains characters that import cannot use in a filename. ` +

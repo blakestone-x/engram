@@ -582,6 +582,40 @@ async function main() {
     assert.equal(snapshot(portableVault), portableBefore);
     console.log("Nonportable IDs stop export before printing or replacing a bundle");
 
+    const stableExportVault = initVault(join(temporaryRoot, "stable-export-source")).root;
+    const stableImportVault = initVault(join(temporaryRoot, "stable-export-dest")).root;
+    addMemory(openVault(stableExportVault), { title: "Indexed first", tier: "working", id: "indexed-first" });
+    const draft = join(stableExportVault, "semantic", "draft.md");
+    const draftMarkdown = "---\ntitle: Handwritten draft\ntier: semantic\n---\nSynthetic draft body.\n";
+    writeFileSync(draft, draftMarkdown); // Scanned after the valid working note.
+    const draftBefore = snapshot(stableExportVault);
+    const draftBackup = join(temporaryRoot, "draft-export.jsonl");
+    for (const flags of [[], ["--out", backup], ["--out", draftBackup]]) {
+      const result = spawnSync(process.execPath, [CLI, "export", "--dir", stableExportVault, ...flags], {
+        encoding: "utf8", timeout: 15_000, windowsHide: true,
+      });
+      assert.equal(result.status, 1);
+      assert.equal(result.stdout, "");
+      assert.match(result.stderr, /"semantic\/draft\.md".*no usable explicit ID.*Assign a stable ID/);
+      assert.ok(!result.stderr.includes(stableExportVault) && !result.stderr.includes("Synthetic draft body"));
+      assert.ok(!result.stderr.includes("indexed-first"));
+    }
+    assert.equal(snapshot(stableExportVault), draftBefore, "Rejected export changed source files");
+    assert.equal(existsSync(draftBackup), false);
+    assert.equal(readFileSync(backup, "utf8"), goodBundle);
+    assert.ok(cli(["show", "semantic/draft.md", "--dir", stableExportVault]).includes("Synthetic draft body."));
+
+    writeFileSync(draft, draftMarkdown.replace("title:", "id: stable-draft\ntitle:"));
+    for (const expected of [2, 0]) {
+      assert.match(cli(["export", "--dir", stableExportVault, "--out", draftBackup]), /Exported 2 memories/);
+      assert.equal(cli(["export", "--dir", stableExportVault]), readFileSync(draftBackup, "utf8"));
+      assert.deepEqual(decode(cli(["import", draftBackup, "--dir", stableImportVault, "--require-ids", "--json"])), {
+        dryRun: false, imported: expected, skipped: 2 - expected, skippedExisting: 2 - expected,
+        skippedRepeated: 0, generatedIds: 0, suffixedPaths: 0,
+      });
+    }
+    console.log("Export rejects temporary IDs; stable IDs round-trip without repeat imports");
+
     const importVault = initVault(join(temporaryRoot, "import-counts")).root;
     const old = z.object({ id: z.string(), path: z.string() }).parse(decode(
       cli(["add", "--dir", importVault, "--title", "Existing ceramic note", "--json"]),
