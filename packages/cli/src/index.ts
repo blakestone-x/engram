@@ -598,7 +598,13 @@ program
   .option("-d, --dir <dir>", "vault directory")
   .action((file: string, opts) => {
     const vault = resolveVault(opts.dir);
-    const jsonl = readFileSync(file === "-" ? 0 : resolve(file), "utf8");
+    const bytes = readFileSync(file === "-" ? 0 : resolve(file));
+    let jsonl;
+    try {
+      jsonl = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      return program.error("Import bundle is not valid UTF-8. No notes imported.");
+    }
     const dryRun = Boolean(opts.dryRun);
     let result;
     try {

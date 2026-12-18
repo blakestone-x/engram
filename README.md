@@ -224,6 +224,8 @@ files stay untouched. For an older bundle with path links, re-export from
 the source vault if available. Run `engram doctor` after merging to check links.
 
 Preview a merge with `engram import memories.jsonl --dry-run --dir <vault>`.
+The bundle must be valid UTF-8 (an optional byte-order mark is accepted).
+Malformed bytes stop both preview and apply before any notes are written.
 Remove `--dry-run` to write. Existing IDs and later repeats are skipped.
 Add `--json` in either mode for a counts-only report. `dryRun` identifies preview
 versus apply; `imported` is the planned or applied count. `skipped` is the sum

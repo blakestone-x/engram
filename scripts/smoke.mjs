@@ -667,6 +667,40 @@ async function main() {
     assert.equal(readFileSync(bundleWithLongIds, "utf8"), longBundleBytes);
     console.log("Long portable IDs and links survive CLI export and replay without overwriting colliding files");
 
+    const encodingVault = initVault(join(temporaryRoot, "import-encoding")).root;
+    const encodingBefore = snapshot(encodingVault);
+    const badBytes = Buffer.concat([
+      Buffer.from('{"id":"good","title":"intact first row"}\n{"id":"damaged","body":"fixture '),
+      Buffer.from([0xff]),
+      Buffer.from('"}\n'),
+    ]);
+    const badUtf8 = join(temporaryRoot, "damaged.jsonl");
+    writeFileSync(badUtf8, badBytes);
+    for (const file of [badUtf8, "-"]) {
+      for (const flags of [[], ["--dry-run"]]) {
+        const failed = spawnSync(process.execPath, [
+          CLI, "import", file, "--dir", encodingVault, "--require-ids", "--json", ...flags,
+        ], { input: file === "-" ? badBytes : undefined, encoding: "utf8", timeout: 15_000, windowsHide: true });
+        assert.equal(failed.status, 1);
+        assert.equal(failed.stdout, "");
+        assert.match(failed.stderr, /not valid UTF-8/);
+        assert.doesNotMatch(failed.stderr, /intact first row|fixture|damaged/);
+        assert.equal(snapshot(encodingVault), encodingBefore, "invalid bytes modified the destination");
+      }
+    }
+    const validUtf8 = join(temporaryRoot, "international.jsonl");
+    const body = "Café ☕ and literal replacement glyph �";
+    writeFileSync(validUtf8, "\uFEFF" + JSON.stringify({ id: "international", body }) + "\n", "utf8");
+    const importedUtf8 = z.object({ imported: z.number() }).parse(decode(cli([
+      "import", validUtf8, "--dir", encodingVault, "--require-ids", "--json",
+    ])));
+    assert.equal(importedUtf8.imported, 1);
+    const shownUtf8 = z.object({ body: z.string() }).parse(decode(cli([
+      "show", "international", "--dir", encodingVault, "--json",
+    ])));
+    assert.equal(shownUtf8.body, body);
+    console.log("CLI import rejects malformed UTF-8 for file and stdin without changing notes");
+
     const importVault = initVault(join(temporaryRoot, "import-counts")).root;
     const old = z.object({ id: z.string(), path: z.string() }).parse(decode(
       cli(["add", "--dir", importVault, "--title", "Existing ceramic note", "--json"]),
