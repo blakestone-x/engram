@@ -8,6 +8,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { stripVTControlCharacters } from "node:util";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { z } from "zod";
@@ -602,11 +603,12 @@ async function main() {
     });
     assert.equal(report.status, 1);
     assert.equal(report.stderr, "");
-    assert.match(report.stdout, /Checked 2 memories/);
-    assert.match(report.stdout, /"working\/broken glaze\.md" +could not read or parse note/);
-    assert.match(report.stdout, /broken link → missing-glaze/);
-    assert.doesNotMatch(report.stdout, /synthetic-header-marker|synthetic-body-marker|YAMLException/);
-    assert.ok(!report.stdout.includes(repairVault.root));
+    const reportText = stripVTControlCharacters(report.stdout);
+    assert.match(reportText, /Checked 2 memories/);
+    assert.match(reportText, /"working\/broken glaze\.md" +could not read or parse note/);
+    assert.match(reportText, /broken link → missing-glaze/);
+    assert.doesNotMatch(reportText, /synthetic-header-marker|synthetic-body-marker|YAMLException/);
+    assert.ok(!reportText.includes(repairVault.root));
     assert.equal(snapshot(repairVault.root), repairBefore);
     writeFileSync(broken, "---\nid: repair01\ntitle: Repaired test note\nsummary: Fixed header\n---\n");
     validNote.frontmatter.links = [];
