@@ -691,6 +691,39 @@ async function main() {
     assert.match(cli(["doctor", "--dir", repairVault.root]), /Checked 2 memories\.[\s\S]*No errors/);
     console.log("Doctor reports malformed note paths and continues without leaking parser snippets");
 
+    const reinforceVault = initVault(join(temporaryRoot, "recall-reinforce"));
+    const unique = addMemory(reinforceVault, {
+      title: "Ceramic kiln sample one", tier: "working", body: "A synthetic firing record.",
+    });
+    unique.frontmatter.strength = 9;
+    writeMemory(reinforceVault, unique);
+    const duplicate = addMemory(reinforceVault, {
+      title: "Ceramic kiln sample two", tier: "working", body: "A synthetic firing record.",
+    });
+    cpSync(duplicate.absPath, join(reinforceVault.root, "working", "synced copy.md"));
+    // Include an unrelated indexed note so duplicate copies do not make
+    // the query's document frequencies exceed the count of unique IDs.
+    addMemory(reinforceVault, { title: "Garden notebook", tier: "working" });
+    const reinforceQuery = ["recall", "ceramic kiln sample", "--json", "--dir", reinforceVault.root];
+    assert.deepEqual(Recall.parse(decode(cli([...reinforceQuery, "--limit", "2"]))).map(hit => hit.id),
+      [unique.frontmatter.id, duplicate.frontmatter.id]);
+    // Warm the derived search index. A refused reinforcement must not change
+    // either copy, the unique note ranked first, or the reinforcement run log.
+    const beforeRecallBatch = snapshot(reinforceVault.root);
+    const badBatch = spawnSync(process.execPath, [CLI, ...reinforceQuery, "--limit", "2", "--reinforce"], {
+      encoding: "utf8", timeout: 15_000, windowsHide: true,
+    });
+    assert.equal(badBatch.status, 1);
+    assert.equal(badBatch.stdout, "");
+    assert.match(badBatch.stderr, /duplicate memory ID.*Nothing reinforced/);
+    assert.doesNotMatch(badBatch.stderr, /Ceramic kiln|synced copy|at reinforce/);
+    assert.equal(snapshot(reinforceVault.root), beforeRecallBatch);
+    cli([...reinforceQuery, "--limit", "1", "--reinforce"]);
+    const strengthened = Recall.parse(decode(cli([...reinforceQuery, "--limit", "1"])));
+    assert.equal(strengthened[0]?.id, unique.frontmatter.id);
+    assert.equal(strengthened[0]?.strength, 10);
+    console.log("Recall reinforcement rejects duplicate IDs before writing any of a batch");
+
     const before = snapshot(starter);
     const postmortem = cli(["links", "b5c6d7e8", "--dir", starter]);
     assert.match(postmortem, /→ informed_by  b3c4d5e6/);
@@ -880,6 +913,17 @@ async function main() {
         "show", external.id, "--json", "--dir", mcpVault,
       ]))).path;
       const note = join(mcpVault, path);
+      const duplicatePath = join(mcpVault, "working", "synced copy.md");
+      cpSync(note, duplicatePath);
+      const mcpBefore = snapshot(mcpVault);
+      const refused = ToolResult.parse(await client.callTool({
+        name: "engram_reinforce", arguments: { id: external.id },
+      }, undefined, { timeout: 5_000 }));
+      assert.equal(refused.isError, true);
+      assert.match(refused.content[0]?.text ?? "", /duplicate memory ID.*Nothing reinforced/);
+      assert.equal(snapshot(mcpVault), mcpBefore);
+      rmSync(duplicatePath);
+
       renameSync(note, note + ".bak");
       assert.match(await callTool(client, "engram_reinforce", { id: external.id }), /^No memory with id /);
       assert.equal(existsSync(note), false, "MCP reinforcement restored a removed note");
@@ -913,6 +957,22 @@ async function main() {
       assert.ok((await asset.text()).length > 0);
       const stats = Stats.parse(await (await get(base + "api/stats")).json());
       assert.equal(stats.total, 14);
+      const panelNote = addMemory(openVault(panelVault), { title: "Panel rehearsal note", tier: "working" });
+      const panelCopy = join(panelVault, "working", "panel rehearsal copy.md");
+      cpSync(panelNote.absPath, panelCopy);
+      const panelBefore = snapshot(panelVault);
+      const url = base + "api/memories/" + encodeURIComponent(panelNote.frontmatter.id) + "/reinforce";
+      const conflict = await fetch(url, { method: "POST", signal: AbortSignal.timeout(5_000) });
+      assert.equal(conflict.status, 409);
+      const body = z.object({ error: z.string() }).parse(await conflict.json());
+      assert.match(body.error, /duplicate memory ID.*Nothing reinforced/);
+      assert.equal(snapshot(panelVault), panelBefore);
+      rmSync(panelCopy);
+      const done = await fetch(url, { method: "POST", signal: AbortSignal.timeout(5_000) });
+      assert.equal(done.status, 200);
+      const updated = z.object({ strength: z.number() }).parse(await done.json());
+      assert.equal(updated.strength, 1);
+
     } finally {
       await closeServer(server);
     }

@@ -16,6 +16,7 @@ import {
   addMemory,
   addMemoryWithResult,
   AmbiguousAddError,
+  AmbiguousReinforceError,
   buildIndex,
   buildVectors,
   checkUnindexed,
@@ -343,15 +344,21 @@ program
     const asOf = parseCalendarDate(opts.asOf);
     if (opts.asOf !== undefined && !asOf) return program.error("--as-of requires a valid date (YYYY-MM-DD).");
     const vault = resolveVault(opts.dir);
-    const hits = recall(vault, query.join(" "), {
-      limit: opts.limit,
-      tier: opts.tier,
-      type: opts.type,
-      asOf,
-      includeDeprecated: Boolean(opts.includeDeprecated),
-      scope: opts.scope,
-      reinforce: Boolean(opts.reinforce),
-    });
+    let hits;
+    try {
+      hits = recall(vault, query.join(" "), {
+        limit: opts.limit,
+        tier: opts.tier,
+        type: opts.type,
+        asOf,
+        includeDeprecated: Boolean(opts.includeDeprecated),
+        scope: opts.scope,
+        reinforce: Boolean(opts.reinforce),
+      });
+    } catch (error) {
+      if (!(error instanceof AmbiguousReinforceError)) throw error;
+      return program.error(error.message);
+    }
     if (opts.json) return console.log(JSON.stringify(hits, null, 2));
     if (hits.length === 0) return console.log(pc.dim("No matches."));
     for (const h of hits) {

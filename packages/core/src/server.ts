@@ -14,7 +14,7 @@ import { recall } from "./recall.js";
 import { buildIndex, search } from "./search.js";
 import { vaultStats } from "./stats.js";
 import { refreshStore } from "./store.js";
-import { getMemory, listMemories, readRuns, reinforce } from "./vault.js";
+import { AmbiguousReinforceError, getMemory, listMemories, readRuns, reinforce } from "./vault.js";
 import type { Tier, Vault } from "./types.js";
 
 const MIME: Record<string, string> = {
@@ -71,7 +71,8 @@ export function createServer(vault: Vault, options: ServerOptions = {}) {
       }
       sendJson(res, 404, { error: "not found" });
     } catch (err) {
-      sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) });
+      const status = err instanceof AmbiguousReinforceError ? 409 : 500;
+      sendJson(res, status, { error: err instanceof Error ? err.message : String(err) });
     }
   });
 }

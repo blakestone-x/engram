@@ -19,6 +19,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import {
   addMemory,
+  AmbiguousReinforceError,
   findVaultRoot,
   openVault,
   packContext,
@@ -143,9 +144,14 @@ async function main(): Promise<void> {
     "Reinforce a memory by id when it proved useful. This raises its strength and resets its forgetting curve (spaced repetition), so memory the agent keeps using stays sharp while the rest fades.",
     { id: z.string().describe("Memory id, e.g. from engram_recall.") },
     async ({ id }) => {
-      const [m] = reinforce(refreshedVault(), [id], "mcp");
-      if (!m) return { content: [{ type: "text", text: `No memory with id ${id}.` }] };
-      return { content: [{ type: "text", text: `Reinforced ${id} -> strength ${m.frontmatter.strength}.` }] };
+      try {
+        const [m] = reinforce(refreshedVault(), [id], "mcp");
+        if (!m) return { content: [{ type: "text", text: `No memory with id ${id}.` }] };
+        return { content: [{ type: "text", text: `Reinforced ${id} -> strength ${m.frontmatter.strength}.` }] };
+      } catch (error) {
+        if (!(error instanceof AmbiguousReinforceError)) throw error;
+        return { isError: true, content: [{ type: "text", text: error.message }] };
+      }
     },
   );
 

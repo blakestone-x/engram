@@ -84,6 +84,11 @@ Recall prints each memory's ID alongside its score, tier, retention, and reinfor
 
 When building a prompt, `engram context "customer email" --budget 100 --strict-budget` skips oversized entries and tries shorter matches. Use a non-negative decimal integer for `--budget` (e.g. `1000`, not `1k`). By default the first result can exceed the budget. Strict mode counts the complete Markdown block, including the header and any `--body` excerpts, at roughly four characters per token. This is an estimate, not a model tokenizer. Standard output contains only the block, or nothing if no entry fits (the reason goes to stderr). Use `--json` for the text, estimate and dropped count.
 
+`recall --reinforce` refuses the entire reinforcement batch if a selected
+memory ID is shared by more than one note. MCP and panel reinforcement also
+refuse duplicate IDs. Use `engram doctor` to inspect the conflicting files.
+Read-only recall remains available while you repair the copies.
+
 Use `engram promote <id>` to make a memory a high-confidence procedural rule. You can also pass its vault-relative path. If the target is missing or multiple files share its ID, promotion exits with status 1 without writing. Run `engram doctor` to locate duplicate IDs.
 
 To reinforce a useful memory, run `node packages/cli/dist/index.js reinforce <memory-id> --dir ../agent-memory`. You can pass multiple IDs or vault-relative paths. Each memory gains strength once per command, even if repeated. If any target is missing or its ID belongs to multiple files, the command exits with status 1 before writing.

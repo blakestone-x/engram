@@ -168,12 +168,34 @@ export function updateMemory(
   return memory;
 }
 
+export class AmbiguousReinforceError extends Error {
+  constructor() {
+    super("Cannot reinforce a duplicate memory ID. Run engram doctor. Nothing reinforced.");
+  }
+}
+
 /**
  * Reinforce memories: bump strength, reset the decay clock, log the event.
  * This is the spaced-repetition primitive — each recall makes a memory harder
  * to forget.
  */
 export function reinforce(vault: Vault, ids: string[], reason = "manual"): Memory[] {
+  // Resolve aliases before touching any note. In particular, a search hit's
+  // path can name a different copy than the ID lookup would write.
+  const targets = new Set<string>();
+  for (const key of ids) {
+    const target = getMemory(vault, key);
+    if (target) targets.add(target.frontmatter.id);
+  }
+  if (targets.size) {
+    const seen = new Set<string>();
+    for (const { frontmatter: { id } } of storeMemories(vault.root)) {
+      if (!targets.has(id)) continue;
+      if (seen.has(id)) throw new AmbiguousReinforceError();
+      seen.add(id);
+    }
+  }
+
   const updated: Memory[] = [];
   const stamp = today();
   for (const id of ids) {
