@@ -60,16 +60,31 @@ export interface ImportResult {
   skipped: number;
 }
 
+export interface ImportCounts extends ImportResult {
+  skippedExisting: number;
+  skippedRepeated: number;
+  generatedIds: number;
+  suffixedPaths: number;
+}
+
 /**
  * Import memories from a JSON-Lines bundle, preserving ids and all frontmatter.
  * Check the entire bundle before writing. A dry run returns the same counts
  * without changing the vault. Existing and repeated ids are skipped.
  */
-export function importJsonl(vault: Vault, jsonl: string, options: { dryRun?: boolean } = {}): ImportResult {
+export function importJsonl(vault: Vault, jsonl: string, options: { dryRun?: boolean; withCounts: true }): ImportCounts;
+export function importJsonl(vault: Vault, jsonl: string, options?: { dryRun?: boolean }): ImportResult;
+export function importJsonl(
+  vault: Vault, jsonl: string, options: { dryRun?: boolean; withCounts?: boolean } = {},
+): ImportResult | ImportCounts {
   const pending = new Map<string, Memory>();
   const pathKey = (path: string) => path.normalize().toLowerCase();
   const reserved = new Set(listMemories(vault).map(memory => pathKey(memory.path)));
-  let skipped = 0;
+  const sourceIds = new Set<string>();
+  let skippedExisting = 0;
+  let skippedRepeated = 0;
+  let generatedIds = 0;
+  let suffixedPaths = 0;
   for (const [index, line] of jsonl.split("\n").entries()) {
     const trimmed = line.trim();
     if (!trimmed) continue;
@@ -96,8 +111,13 @@ export function importJsonl(vault: Vault, jsonl: string, options: { dryRun?: boo
     if (hasUnsupportedIdCharacters(frontmatter.id)) {
       throw new SyntaxError(`Invalid memory id on line ${index + 1}.`);
     }
-    if (pending.has(frontmatter.id) || getMemory(vault, frontmatter.id)) {
-      skipped += 1;
+    if (sourceIds.has(frontmatter.id)) {
+      skippedRepeated += 1;
+      continue;
+    }
+    sourceIds.add(frontmatter.id);
+    if (getMemory(vault, frontmatter.id)) {
+      skippedExisting += 1;
       continue;
     }
     // Distinct title/ID splits can produce the same filename. Reserve paths
@@ -108,11 +128,15 @@ export function importJsonl(vault: Vault, jsonl: string, options: { dryRun?: boo
     while (reserved.has(pathKey(rel)) || lstatSync(join(vault.root, rel), { throwIfNoEntry: false })) {
       rel = `${stem}-${suffix++}.md`;
     }
+    if (obj.id === undefined) generatedIds += 1;
+    if (suffix !== 2) suffixedPaths += 1;
     reserved.add(pathKey(rel));
     pending.set(frontmatter.id, { frontmatter, body, path: rel, absPath: join(vault.root, rel) });
   }
   if (!options.dryRun) {
     for (const memory of pending.values()) writeMemory(vault, memory);
   }
-  return { imported: pending.size, skipped };
+  const result = { imported: pending.size, skipped: skippedExisting + skippedRepeated };
+  if (!options.withCounts) return result;
+  return { ...result, skippedExisting, skippedRepeated, generatedIds, suffixedPaths };
 }

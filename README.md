@@ -210,6 +210,12 @@ the source vault if available. Run `engram doctor` after merging to check links.
 
 Preview a merge with `engram import memories.jsonl --dry-run --dir <vault>`.
 Remove `--dry-run` to write. Existing IDs and later repeats are skipped.
+Add `--json` in either mode for a counts-only report. `dryRun` identifies preview
+versus apply; `imported` is the planned or applied count. `skipped` is the sum
+of `skippedExisting` (first occurrence already in the destination) and
+`skippedRepeated` (subsequent lines with the same ID in the bundle).
+`generatedIds` and `suffixedPaths` count planned imports that needed a new ID
+or a filename suffix. The JSON contains no IDs, paths, titles or note text.
 Supply a non-blank string or finite number for `id` to make repeat imports
 safe. Omit `id` to generate a new ID on every import. An explicit blank,
 null, or malformed ID stops the import with a line number.

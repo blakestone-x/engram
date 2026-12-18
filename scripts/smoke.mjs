@@ -582,6 +582,47 @@ async function main() {
     assert.equal(snapshot(portableVault), portableBefore);
     console.log("Nonportable IDs stop export before printing or replacing a bundle");
 
+    const importVault = initVault(join(temporaryRoot, "import-counts")).root;
+    const old = z.object({ id: z.string(), path: z.string() }).parse(decode(
+      cli(["add", "--dir", importVault, "--title", "Existing ceramic note", "--json"]),
+    ));
+    const oldPath = join(importVault, old.path);
+    const oldBytes = readFileSync(oldPath);
+    const importPath = join(temporaryRoot, "counts-bundle.jsonl");
+    const rows = [
+      { id: old.id, title: "Conflicting existing note", tier: "working" },
+      { id: old.id, title: "Repeated existing note", tier: "working" },
+      { id: "part-1", title: "Glaze", tier: "working" },
+      { id: "part-1", title: "Repeated new note", tier: "working" },
+      { id: "1", title: "Glaze part", tier: "working" },
+      { title: "Regenerated ID note", tier: "working" },
+    ];
+    const bundle = rows.map((row) => JSON.stringify({ ...row, body: "BUNDLE_BODY_MARKER" })).join("\n");
+    const importBefore = snapshot(importVault);
+    const flags = ["--dir", importVault, "--json"];
+    writeFileSync(importPath, bundle + "\n{");
+    const invalidImport = spawnSync(process.execPath,
+      [CLI, "import", importPath, ...flags, "--dry-run"],
+      { encoding: "utf8", timeout: 15_000, windowsHide: true });
+    assert.equal(invalidImport.status, 1);
+    assert.equal(invalidImport.stdout, "");
+    assert.match(invalidImport.stderr, /Invalid JSON on line 7/);
+    assert.equal(snapshot(importVault), importBefore, "invalid preview changed the vault");
+
+    writeFileSync(importPath, bundle);
+    const expectedImportCounts = {
+      imported: 3, skipped: 3, skippedExisting: 1, skippedRepeated: 2, generatedIds: 1, suffixedPaths: 1,
+    };
+    assert.deepEqual(decode(cli(["import", importPath, ...flags, "--dry-run"])),
+                     { dryRun: true, ...expectedImportCounts });
+    assert.equal(snapshot(importVault), importBefore, "JSON preview changed the vault");
+    assert.deepEqual(decode(cli(["import", importPath, ...flags])),
+                     { dryRun: false, ...expectedImportCounts });
+    assert.deepEqual(readFileSync(oldPath), oldBytes);
+    assert.equal(existsSync(join(importVault, "working", "glaze-part-1-2.md")), true);
+    assert.equal(readFileSync(importPath, "utf8"), bundle);
+    console.log("CLI JSON preview matches actual import counts without writing or printing note details");
+
     // An unrelated duplicate must not block a unique promotion.
     assert.ok(cli(["promote", derived.frontmatter.id, "--dir", cliVault]).includes("Promoted"));
     const promoted = z.object({ frontmatter: z.object({

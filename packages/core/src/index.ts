@@ -68,7 +68,7 @@ export { packContext, estimateTokens } from "./context.js";
 
 // Multi-agent namespacing + portability
 export { inScope } from "./scope.js";
-export { exportJsonl, importJsonl, type ImportResult } from "./export.js";
+export { exportJsonl, importJsonl, type ImportResult, type ImportCounts } from "./export.js";
 
 // Store cache control (mainly for tests / long-running hosts)
 export { invalidateStore, refreshStore } from "./store.js";

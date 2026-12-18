@@ -586,6 +586,7 @@ program
   .argument("<file>", "JSON-Lines bundle to import ('-' for stdin)")
   .description("Import memories from a JSON-Lines bundle (id is the merge key; existing ids are skipped)")
   .option("--dry-run", "check the bundle and preview import counts without writing")
+  .option("--json", "output import counts without note details")
   .option("-d, --dir <dir>", "vault directory")
   .action((file: string, opts) => {
     const vault = resolveVault(opts.dir);
@@ -593,12 +594,16 @@ program
     const dryRun = Boolean(opts.dryRun);
     let result;
     try {
-      result = importJsonl(vault, jsonl, { dryRun });
+      result = importJsonl(vault, jsonl, { dryRun, withCounts: true });
     } catch (error) {
       if (!(error instanceof SyntaxError)) throw error;
       return program.error(error.message);
     }
     if (!dryRun) buildIndex(vault);
+    if (opts.json) {
+      console.log(JSON.stringify({ dryRun, ...result }));
+      return;
+    }
     const { imported, skipped } = result;
     const action = dryRun ? "Would import" : "Imported";
     console.log(pc.green(`${action} ${imported} ${imported === 1 ? "memory" : "memories"}`) +
