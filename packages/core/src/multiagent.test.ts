@@ -245,14 +245,22 @@ describe("portable export / import", () => {
     expect(listMemories(src)).toHaveLength(2);
   });
 
-  it("does not reinterpret IDs or guess at missing targets", () => {
+  it("rejects a path-looking ID rather than rewriting it or exporting an unimportable note", () => {
     const src = makeTempVault();
-    for (const [file, id] of [
-      ["c", "other"], ["d", "episodic/c.md"],
-    ] as const) {
-      writeFileSync(join(src.root, "episodic", file + ".md"), serializeMemory(makeFrontmatter({ id }), ""));
-    }
-    const links = ["episodic/c.md", "episodic/missing.md", "other"]
+    const dest = makeTempVault();
+    const fm = makeFrontmatter({ id: "episodic/c.md" });
+    const path = join(src.root, "episodic", "d.md");
+    const markdown = serializeMemory(fm, "original");
+    writeFileSync(path, markdown);
+    expect(() => exportJsonl(src)).toThrow(/"episodic\/d\.md".*import cannot use/);
+    expect(() => importJsonl(dest, JSON.stringify(fm), { dryRun: true })).toThrow(/Invalid memory id/);
+    expect(readFileSync(path, "utf8")).toBe(markdown);
+  });
+
+  it("does not guess at missing targets or rewrite valid ID references", () => {
+    const src = makeTempVault();
+    addMemory(src, { id: "other", title: "Other note", tier: "episodic" });
+    const links = ["episodic/missing.md", "other"]
       .map((to) => ({ to, rel: "related" as const }));
     addMemory(src, { id: "review", title: "Review", tier: "semantic", links });
     const rows = exportJsonl(src).split("\n").map((line) => JSON.parse(line));

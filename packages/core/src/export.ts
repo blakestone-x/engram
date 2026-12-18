@@ -15,11 +15,22 @@ import { asId, coerceFrontmatter } from "./frontmatter.js";
 import { getMemory, listMemories, slugify, writeMemory } from "./vault.js";
 import type { Memory, Vault } from "./types.js";
 
+/** Imports use IDs as a component of filenames on all supported platforms. */
+function hasUnsupportedIdCharacters(id: string): boolean {
+  return /[<>:"/\\|?*\u0000-\u001f]/u.test(id);
+}
+
 /** Export every memory as JSON-Lines (one self-contained memory per line). */
 export function exportJsonl(vault: Vault): string {
   const memories = listMemories(vault);
   const ids = new Set<string>();
-  for (const { frontmatter: { id } } of memories) {
+  for (const { frontmatter: { id }, path } of memories) {
+    if (hasUnsupportedIdCharacters(id)) {
+      throw new SyntaxError(
+        `Cannot export: memory ID in ${JSON.stringify(path)} contains characters that import cannot use in a filename. ` +
+          "Assign a portable ID and check links before retrying.",
+      );
+    }
     // Import skips repeated IDs. Never emit a bundle that would drop a note.
     if (ids.has(id)) {
       throw new SyntaxError(
@@ -82,7 +93,7 @@ export function importJsonl(vault: Vault, jsonl: string, options: { dryRun?: boo
     const body = obj.body ?? "";
     const frontmatter = coerceFrontmatter(obj, typeof obj.title === "string" ? obj.title : "imported");
     // Imported IDs become part of a filename on each supported OS.
-    if (/[<>:"/\\|?*\u0000-\u001f]/u.test(frontmatter.id)) {
+    if (hasUnsupportedIdCharacters(frontmatter.id)) {
       throw new SyntaxError(`Invalid memory id on line ${index + 1}.`);
     }
     if (pending.has(frontmatter.id) || getMemory(vault, frontmatter.id)) {

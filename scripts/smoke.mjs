@@ -562,6 +562,25 @@ async function main() {
     assert.equal(snapshot(cliVault), beforeExport);
     console.log("Duplicate-ID export preserved the vault and existing backup");
 
+    const portableVault = initVault(join(temporaryRoot, "portable-vault")).root;
+    writeFileSync(join(portableVault, "working", "glaze.md"),
+      '---\nid: "batch:01"\ntitle: Ceramic glaze\ntier: working\n---\nA synthetic note.\n');
+    const portableBefore = snapshot(portableVault);
+    const missingBackup = join(temporaryRoot, "not-created.jsonl");
+    for (const flags of [[], ["--out", backup], ["--out", missingBackup]]) {
+      const failed = spawnSync(process.execPath, [CLI, "export", "--dir", portableVault, ...flags], {
+        encoding: "utf8", timeout: 15_000, windowsHide: true,
+      });
+      assert.equal(failed.status, 1);
+      assert.equal(failed.stdout, "");
+      assert.match(failed.stderr, /"working\/glaze\.md".*import cannot use/);
+      assert.ok(!failed.stderr.includes("batch:01") && !failed.stderr.includes(portableVault));
+    }
+    assert.equal(existsSync(missingBackup), false);
+    assert.equal(readFileSync(backup, "utf8"), goodBundle);
+    assert.equal(snapshot(portableVault), portableBefore);
+    console.log("Nonportable IDs stop export before printing or replacing a bundle");
+
     // An unrelated duplicate must not block a unique promotion.
     assert.ok(cli(["promote", derived.frontmatter.id, "--dir", cliVault]).includes("Promoted"));
     const promoted = z.object({ frontmatter: z.object({
