@@ -84,7 +84,7 @@ async function main(): Promise<void> {
 
   server.tool(
     "engram_recall",
-    "Search memory and return the most useful memories ranked by relevance blended with retention and reinforcement. Use when you want the raw hits rather than a packed context block. Pass as_of to evaluate retention and expiry at a supplied date. This uses current content and status; it does not reconstruct a historical snapshot.",
+    "Search memory and return the most useful memories ranked by relevance blended with retention and reinforcement. Use when you want the raw hits rather than a packed context block. Pass as_of to exclude later-created memories and evaluate retention and expiry at a supplied date. This uses current content, status, and reinforcement; it does not reconstruct a historical snapshot.",
     {
       query: z.string(),
       limit: z.number().int().min(1).max(50).optional().describe("Max results (default 8)."),

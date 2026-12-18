@@ -82,6 +82,11 @@ Both `search` and `recall` accept `--limit <n>` (default 10). Use a non-negative
 
 Recall prints each memory's ID alongside its score, tier, retention, and reinforcement count. Use `show <memory-id>` to read the original Markdown without changing the memory. You can also pass a vault-relative Markdown path, including a shell-completed `./` prefix. `links` accepts the same paths. Add `--json` for the relative `path`, parsed `frontmatter`, and `body`. A missing memory or duplicate ID exits with status 1. For duplicate IDs, `engram doctor` lists both vault-relative paths on each conflict line. Compare the copies with `engram show <path>` before editing.
 
+Use `engram recall <query> --as-of YYYY-MM-DD` (or MCP `as_of`) to exclude
+notes created after that UTC calendar date and evaluate expiry and retention
+on it. Notes created on the selected date are eligible. This reads current
+contents, status, and reinforcement data, not historical versions of notes.
+
 When building a prompt, `engram context "customer email" --budget 100 --strict-budget` skips oversized entries and tries shorter matches. Use a non-negative decimal integer for `--budget` (e.g. `1000`, not `1k`). By default the first result can exceed the budget. Strict mode counts the complete Markdown block, including the header and any `--body` excerpts, at roughly four characters per token. This is an estimate, not a model tokenizer. Standard output contains only the block, or nothing if no entry fits (the reason goes to stderr). Use `--json` for the text, estimate and dropped count.
 
 `recall --reinforce` refuses the entire reinforcement batch if a selected

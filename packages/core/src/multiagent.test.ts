@@ -99,10 +99,12 @@ describe("scope / namespacing", () => {
   it("fills recall and context behind stronger out-of-scope and expired matches", () => {
     const v = makeTempVault();
     for (let i = 0; i < 24; i++) {
-      addMemory(v, {
+      const note = addMemory(v, {
         id: `blocked-${i}`, title: `Quartz ${i}`, tier: "semantic", body: "quartz quartz",
         ...(i % 2 ? { scope: "blue" } : { scope: "red", valid_until: "2001-01-01" }),
       });
+      note.frontmatter.created = "2000-01-01";
+      writeMemory(v, note);
     }
     addMemory(v, { id: "local", title: "Local", tier: "semantic", body: "quartz", scope: "red" });
     addMemory(v, { id: "shared", title: "Shared", tier: "semantic", body: "quartz", scope: "blue", visibility: "global" });

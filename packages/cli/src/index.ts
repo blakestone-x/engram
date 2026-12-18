@@ -334,7 +334,7 @@ program
   .option("--limit <n>", "max results (non-negative integer)", parseCount("--limit"), 10)
   .addOption(new Option("--tier <tier>", "restrict to one tier").choices(TIERS))
   .option("--type <type>", "filter by exact, non-blank type", parseMemoryType)
-  .option("--as-of <date>", "evaluate memory as of a past date (YYYY-MM-DD)")
+  .option("--as-of <date>", "evaluate retention and validity on this date, excluding later-created notes (YYYY-MM-DD)")
   .option("--include-deprecated", "include deprecated/superseded memories")
   .option("--scope <scope>", "restrict to a namespace (plus global/unscoped memories)", parseScope)
   .option("--reinforce", "reinforce the top results (spaced repetition)")

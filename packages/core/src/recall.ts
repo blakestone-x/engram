@@ -7,6 +7,7 @@
  */
 
 import { isExpired, retentionFor } from "./decay.js";
+import { parseCalendarDate } from "./dates.js";
 import { searchCandidates } from "./search.js";
 import { getMemory, reinforce } from "./vault.js";
 import { inScope } from "./scope.js";
@@ -27,7 +28,7 @@ export interface RecallOptions {
   includeDeprecated?: boolean;
   /** Include memories whose bi-temporal validity has lapsed (default false). */
   includeExpired?: boolean;
-  /** Time-travel: evaluate retention and validity as of this date (default now). */
+  /** Evaluate retention/validity at this date and exclude newer notes; not a historical snapshot. */
   asOf?: Date;
   /** Restrict to a namespace: returns memories in this scope plus global/unscoped ones. */
   scope?: string;
@@ -46,6 +47,10 @@ export function recall(vault: Vault, query: string, options: RecallOptions = {},
   function breakdown(id: string, score: number) {
     const fm = getMemory(vault, id)?.frontmatter;
     if (!fm || (!options.includeDeprecated && fm.status === "deprecated")) return null;
+    if (options.asOf) {
+      const created = parseCalendarDate(fm.created);
+      if (created && created > now) return null;
+    }
     if (!options.includeExpired && isExpired(fm, now)) return null;
     if (!inScope(fm, options.scope)) return null;
     const retention = retentionFor(fm, vault.config.decay, now);

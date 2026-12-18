@@ -890,6 +890,31 @@ async function main() {
     assert.deepEqual(stillValid.map(hit => hit.id), timed.slice(1).map(note => note.frontmatter.id));
     console.log("Dated observations stayed out of durable CLI consolidation");
 
+    const historicalVault = initVault(join(temporaryRoot, "recall-creation-date"));
+    /** @type {[string, string, string][]} */
+    const datedNotes = [
+      ["dated-old", "2020-01-01", "scopefinder"],
+      ["dated-new", "2023-01-01", "scopefinder scopefinder scopefinder"],
+    ];
+    for (const [id, created, body] of datedNotes) {
+      const note = addMemory(historicalVault, { id, title: id, tier: "semantic", body });
+      note.frontmatter.created = created;
+      note.frontmatter.last_reinforced = created;
+      writeMemory(historicalVault, note);
+    }
+    /** @param {string[]} flags */
+    function historicalIds(...flags) {
+      return Recall.parse(decode(cli([
+        "recall", "scopefinder", "--json", "--dir", historicalVault.root, ...flags,
+      ]))).map(hit => hit.id);
+    }
+    assert.deepEqual(historicalIds("--as-of", "2019-12-31"), []);
+    assert.deepEqual(historicalIds("--as-of", "2020-01-01", "--limit", "1"), ["dated-old"]);
+    assert.deepEqual(historicalIds("--as-of", "2022-12-31", "--limit", "1"), ["dated-old"]);
+    assert.deepEqual(historicalIds("--as-of", "2023-01-01").sort(), ["dated-new", "dated-old"]);
+    assert.deepEqual(historicalIds().sort(), ["dated-new", "dated-old"]);
+    console.log("As-of CLI recall excludes later-created notes before applying the limit");
+
     const stemDir = join(temporaryRoot, "stemming-vault");
     cli(["init", stemDir]);
     const stemNote = z.object({ id: z.string(), path: z.string() }).parse(decode(
@@ -944,6 +969,9 @@ async function main() {
       }, undefined, { timeout: 5_000 }));
       assert.equal(invalidDate.isError, true);
       assert.match(invalidDate.content[0]?.text ?? "", /YYYY-MM-DD/);
+      assert.match(await callTool(client, "engram_recall", {
+        query: "MCP smoke memory", as_of: "2000-01-01",
+      }), /^No matches/);
       const recalled = await callTool(client, "engram_recall", { query: "MCP smoke memory" });
       assert.ok(recalled.includes("MCP smoke memory") && recalled.includes(id));
       assert.match(await callTool(client, "engram_context", {
