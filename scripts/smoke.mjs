@@ -623,6 +623,40 @@ async function main() {
     assert.equal(readFileSync(importPath, "utf8"), bundle);
     console.log("CLI JSON preview matches actual import counts without writing or printing note details");
 
+    const fixedIdsVault = initVault(join(temporaryRoot, "required-ids")).root;
+    const fixedIdsBundle = join(temporaryRoot, "required-ids.jsonl");
+    const explicit = { id: "glaze-01", title: "Sample glaze", body: "SYNTHETIC_IMPORT_SENTINEL", tier: "working" };
+    const strictArgs = ["import", fixedIdsBundle, "--require-ids", "--json", "--dir", fixedIdsVault];
+    const unchangedVault = snapshot(fixedIdsVault);
+    for (const badEntry of [
+      { title: explicit.body }, { id: "", title: explicit.body }, { id: null, title: explicit.body },
+      { id: true, title: explicit.body }, { id: ["not-an-id"], title: explicit.body },
+    ]) {
+      writeFileSync(fixedIdsBundle, [explicit, badEntry].map((row) => JSON.stringify(row)).join("\n"));
+      for (const mode of [[], ["--dry-run"]]) {
+        const rejected = spawnSync(process.execPath, [CLI, ...strictArgs, ...mode], {
+          encoding: "utf8", timeout: 15_000, windowsHide: true,
+        });
+        assert.equal(rejected.status, 1);
+        assert.equal(rejected.stdout, "");
+        assert.match(rejected.stderr, /(?:Invalid|Missing) memory id on line 2/);
+        assert.ok(!rejected.stderr.includes(explicit.body));
+        assert.equal(snapshot(fixedIdsVault), unchangedVault, "invalid required-ID import changed the vault");
+      }
+    }
+    writeFileSync(fixedIdsBundle, JSON.stringify(explicit) + "\n");
+    const firstStable = { imported: 1, skipped: 0, skippedExisting: 0, skippedRepeated: 0,
+                          generatedIds: 0, suffixedPaths: 0 };
+    assert.deepEqual(decode(cli([...strictArgs, "--dry-run"])), { dryRun: true, ...firstStable });
+    assert.equal(snapshot(fixedIdsVault), unchangedVault);
+    assert.deepEqual(decode(cli(strictArgs)), { dryRun: false, ...firstStable });
+    const writtenNotes = snapshot(join(fixedIdsVault, "working"));
+    assert.deepEqual(decode(cli(strictArgs)), {
+      ...firstStable, dryRun: false, imported: 0, skipped: 1, skippedExisting: 1,
+    });
+    assert.equal(snapshot(join(fixedIdsVault, "working")), writtenNotes);
+    console.log("CLI required-ID import rejects unsafe repeats and preserves all note bytes on replay");
+
     // An unrelated duplicate must not block a unique promotion.
     assert.ok(cli(["promote", derived.frontmatter.id, "--dir", cliVault]).includes("Promoted"));
     const promoted = z.object({ frontmatter: z.object({

@@ -217,8 +217,12 @@ of `skippedExisting` (first occurrence already in the destination) and
 `generatedIds` and `suffixedPaths` count planned imports that needed a new ID
 or a filename suffix. The JSON contains no IDs, paths, titles or note text.
 Supply a non-blank string or finite number for `id` to make repeat imports
-safe. Omit `id` to generate a new ID on every import. An explicit blank,
-null, or malformed ID stops the import with a line number.
+safe. Omit `id` to generate a new ID on every import. For a repeatable
+migration, add `--require-ids` to both preview and apply: an omitted ID
+then stops the import before writing any notes. An explicit blank,
+null, or malformed ID always stops the import with a line number.
+Reimporting a bundle with stable IDs skips notes already in the vault;
+an apply may still refresh the derived search index.
 If a generated filename is already taken on disk or in the bundle, Engram
 adds a numeric suffix (e.g. `-2.md`) rather than replacing a note.
 Both modes check the full bundle before writing: invalid JSON, non-object

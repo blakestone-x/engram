@@ -67,15 +67,20 @@ export interface ImportCounts extends ImportResult {
   suffixedPaths: number;
 }
 
+interface ImportOptions {
+  dryRun?: boolean;
+  requireIds?: boolean;
+}
+
 /**
  * Import memories from a JSON-Lines bundle, preserving ids and all frontmatter.
  * Check the entire bundle before writing. A dry run returns the same counts
  * without changing the vault. Existing and repeated ids are skipped.
  */
-export function importJsonl(vault: Vault, jsonl: string, options: { dryRun?: boolean; withCounts: true }): ImportCounts;
-export function importJsonl(vault: Vault, jsonl: string, options?: { dryRun?: boolean }): ImportResult;
+export function importJsonl(vault: Vault, jsonl: string, options: ImportOptions & { withCounts: true }): ImportCounts;
+export function importJsonl(vault: Vault, jsonl: string, options?: ImportOptions): ImportResult;
 export function importJsonl(
-  vault: Vault, jsonl: string, options: { dryRun?: boolean; withCounts?: boolean } = {},
+  vault: Vault, jsonl: string, options: ImportOptions & { withCounts?: boolean } = {},
 ): ImportResult | ImportCounts {
   const pending = new Map<string, Memory>();
   const pathKey = (path: string) => path.normalize().toLowerCase();
@@ -100,6 +105,9 @@ export function importJsonl(
     const obj = parsed as Record<string, unknown>;
     if (obj.body !== undefined && typeof obj.body !== "string") {
       throw new SyntaxError(`Expected a string body on line ${index + 1}.`);
+    }
+    if (options.requireIds && obj.id === undefined) {
+      throw new SyntaxError(`Missing memory id on line ${index + 1}; --require-ids does not generate IDs.`);
     }
     // Only an omitted merge key should receive a fresh ID on every import.
     if (obj.id !== undefined && asId(obj.id) === null) {
