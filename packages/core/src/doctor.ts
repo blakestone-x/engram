@@ -3,7 +3,7 @@
  * so it can guard a CI pipeline. Warnings (e.g. unknown type) do not fail.
  */
 
-import { listMemories } from "./vault.js";
+import { inspectMemoryFiles } from "./store.js";
 import type { Vault } from "./types.js";
 import { TIERS } from "./types.js";
 
@@ -27,11 +27,17 @@ export function quotePath(path: string): string {
 }
 
 export function doctor(vault: Vault): DoctorReport {
-  const memories = listMemories(vault);
+  const issues: DoctorIssue[] = [];
+  const { checked, memories } = inspectMemoryFiles(vault.root, (path, kind) => {
+    issues.push({
+      level: "error",
+      memory: quotePath(path),
+      message: kind === "note" ? "could not read or parse note" : "could not scan directory",
+    });
+  });
   const ids = new Set(memories.map((m) => m.frontmatter.id));
   const paths = new Set(memories.map((m) => m.path));
   const seenIds = new Map<string, string>();
-  const issues: DoctorIssue[] = [];
 
   for (const m of memories) {
     const fm = m.frontmatter;
@@ -78,5 +84,5 @@ export function doctor(vault: Vault): DoctorReport {
   }
 
   const ok = !issues.some((i) => i.level === "error");
-  return { checked: memories.length, issues, ok };
+  return { checked, issues, ok };
 }

@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { rmdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { doctor } from "./doctor.js";
@@ -38,6 +38,21 @@ describe("doctor", () => {
     for (const file of files) expect(messages).toContain(`"semantic/${file}"`);
     expect(messages).not.toContain(vault.root);
     expect(messages).not.toContain("private body");
+  });
+
+  it("reports an inaccessible tier and still checks available notes", () => {
+    const vault = makeTempVault();
+    addMemory(vault, { title: "Still checked", tier: "semantic", summary: "present" });
+    rmdirSync(join(vault.root, "working"));
+    writeFileSync(join(vault.root, "working"), "not a directory");
+    rmdirSync(join(vault.root, "episodic")); // missing empty tiers are allowed
+
+    const report = doctor(vault);
+    expect(report).toEqual({
+      checked: 1,
+      issues: [{ level: "error", memory: '"working"', message: "could not scan directory" }],
+      ok: false,
+    });
   });
 
   it("a broken link yields an error and ok=false", () => {

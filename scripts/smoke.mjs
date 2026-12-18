@@ -589,6 +589,31 @@ async function main() {
     assert.equal(promoted.frontmatter.id, derived.frontmatter.id);
     console.log("CLI promotion and missing/duplicate target checks passed");
 
+    const repairVault = initVault(join(temporaryRoot, "doctor-malformed"));
+    const validNote = addMemory(repairVault, {
+      title: "Ceramic glaze notes", tier: "working", summary: "Synthetic project",
+      links: [{ rel: "related", to: "missing-glaze" }],
+    });
+    const broken = join(repairVault.root, "working", "broken glaze.md");
+    writeFileSync(broken, "---\ntitle: [synthetic-header-marker\n---\nsynthetic-body-marker\n");
+    const repairBefore = snapshot(repairVault.root);
+    const report = spawnSync(process.execPath, [CLI, "doctor", "--dir", repairVault.root], {
+      encoding: "utf8", timeout: 15_000, windowsHide: true,
+    });
+    assert.equal(report.status, 1);
+    assert.equal(report.stderr, "");
+    assert.match(report.stdout, /Checked 2 memories/);
+    assert.match(report.stdout, /"working\/broken glaze\.md" +could not read or parse note/);
+    assert.match(report.stdout, /broken link → missing-glaze/);
+    assert.doesNotMatch(report.stdout, /synthetic-header-marker|synthetic-body-marker|YAMLException/);
+    assert.ok(!report.stdout.includes(repairVault.root));
+    assert.equal(snapshot(repairVault.root), repairBefore);
+    writeFileSync(broken, "---\nid: repair01\ntitle: Repaired test note\nsummary: Fixed header\n---\n");
+    validNote.frontmatter.links = [];
+    writeMemory(repairVault, validNote);
+    assert.match(cli(["doctor", "--dir", repairVault.root]), /Checked 2 memories\.[\s\S]*No errors/);
+    console.log("Doctor reports malformed note paths and continues without leaking parser snippets");
+
     const before = snapshot(starter);
     const postmortem = cli(["links", "b5c6d7e8", "--dir", starter]);
     assert.match(postmortem, /→ informed_by  b3c4d5e6/);

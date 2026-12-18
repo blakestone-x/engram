@@ -34,13 +34,24 @@ function toPosix(p: string): string {
   return p.split(sep).join("/");
 }
 
-function walkMarkdown(dir: string): string[] {
-  if (!existsSync(dir)) return [];
+type ScanFailure = (path: string, kind: "directory" | "note") => void;
+
+function walkMarkdown(dir: string, onFailure?: ScanFailure): string[] {
+  if (!onFailure && !existsSync(dir)) return [];
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch (error) {
+    if (!onFailure) throw error;
+    // Vaults may legitimately lack an empty tier directory.
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") onFailure(dir, "directory");
+    return [];
+  }
   const out: string[] = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+  for (const entry of entries) {
     if (entry.name.startsWith(".")) continue;
     const full = join(dir, entry.name);
-    if (entry.isDirectory()) out.push(...walkMarkdown(full));
+    if (entry.isDirectory()) out.push(...walkMarkdown(full, onFailure));
     else if (entry.name.endsWith(".md")) out.push(full);
   }
   return out;
@@ -50,6 +61,24 @@ export function readMemoryFile(root: string, absPath: string): Memory {
   const raw = readFileSync(absPath, "utf8");
   const { frontmatter, body } = parseFrontmatter(raw, basename(absPath, ".md"));
   return { frontmatter, body, absPath, path: toPosix(relative(root, absPath)) };
+}
+
+/** Inspect a fresh snapshot for doctor without updating or weakening the store. */
+export function inspectMemoryFiles(root: string, onFailure: ScanFailure): { checked: number; memories: Memory[] } {
+  const fail: ScanFailure = (absolute, kind) => onFailure(toPosix(relative(root, absolute)), kind);
+  const memories: Memory[] = [];
+  let checked = 0;
+  for (const tier of TIERS) {
+    for (const absolute of walkMarkdown(join(root, tier), fail)) {
+      checked++;
+      try {
+        memories.push(readMemoryFile(root, absolute));
+      } catch {
+        fail(absolute, "note");
+      }
+    }
+  }
+  return { checked, memories };
 }
 
 function rebuildIndexes(entry: StoreEntry): void {

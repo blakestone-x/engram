@@ -70,6 +70,8 @@ Use `--tier` with `add`, `search`, `recall`, or `context`: `working` (the defaul
 
 Use the same exact `--type` label across these commands. For example, `engram recall "checkout" --tier semantic --type decision --limit 1` returns the best matching semantic decision. Both filters apply before ranking and optional reinforcement. Use `engram context "checkout" --tier semantic --type decision` to pack only those decisions into a prompt.
 
+`engram doctor` reports unreadable or malformed notes by vault-relative path and continues checking the other notes. It exits with status 1 without printing YAML parser excerpts or changing files.
+
 If an older `add` saved a note in a misspelled folder, run `engram doctor --check-unindexed --dir ../agent-memory`. This separate read-only scan looks for visible `.md` files outside the four tier folders with an explicit YAML ID, title, and unknown tier. It skips hidden paths, symlinks and malformed frontmatter. It lists quoted relative paths and flags IDs shared with other candidates or notes in tier folders. It does not print note text. Candidates or unreadable paths cause exit status 1. Resolve duplicate IDs first, then correct the tier and move the note into the matching folder without overwriting another file. Run ordinary `engram doctor` afterward.
 
 Use `engram status --json --dir ../agent-memory` for a read-only inventory across all scopes. It returns `total`, counts by tier and status (`byTier`, `byStatus`), `avgRetention` as a fraction, and `decayingSoon`. It omits the vault path and individual memories. Leave off `--json` to see recently reinforced titles in the dashboard.
