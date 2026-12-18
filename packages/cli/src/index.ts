@@ -8,7 +8,7 @@
 
 import { createRequire } from "node:module";
 import { dirname, join, resolve, sep } from "node:path";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { Command, Option } from "commander";
 import pc from "picocolors";
 import Table from "cli-table3";
@@ -19,6 +19,7 @@ import {
   buildIndex,
   buildVectors,
   checkUnindexed,
+  configPath,
   createServer,
   doctor,
   exportJsonl,
@@ -28,6 +29,7 @@ import {
   importJsonl,
   initVault,
   listMemories,
+  loadConfig,
   loadEnv,
   openVault,
   packContext,
@@ -142,7 +144,19 @@ program
   .argument("[dir]", "vault directory", ".")
   .description("Create a new vault (config, tier directories, a sample memory)")
   .action((dir: string) => {
-    const vault = initVault(resolveVaultDir(dir));
+    const root = resolveVaultDir(dir);
+    const config = configPath(root);
+    if (existsSync(config)) {
+      try {
+        if (!statSync(config).isFile()) throw new Error("not a file");
+        loadConfig(root);
+      } catch {
+        return program.error("Existing vault config is invalid or unreadable; no files were changed.");
+      }
+      console.log(pc.dim(`Existing vault left unchanged at ${root}`));
+      return;
+    }
+    const vault = initVault(root);
     addMemory(vault, {
       title: "Welcome to Engram",
       tier: "semantic",

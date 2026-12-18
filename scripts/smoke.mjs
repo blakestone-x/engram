@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -120,7 +120,33 @@ async function main() {
     cpSync(FIXTURE, starter, { recursive: true });
     cpSync(FIXTURE, panelVault, { recursive: true });
 
-    cli(["init", cliVault]);
+    const starterBeforeInit = snapshot(starter);
+    assert.match(cli(["init", starter]), /Existing vault left unchanged/);
+    assert.equal(snapshot(starter), starterBeforeInit, "init modified an existing starter vault");
+
+    assert.match(cli(["init", cliVault]), /Initialized Engram vault/);
+    const freshBeforeInit = snapshot(cliVault);
+    assert.match(cli(["init", cliVault]), /Existing vault left unchanged/);
+    assert.equal(snapshot(cliVault), freshBeforeInit, "init modified the welcome note or derived vault files");
+    for (const kind of ["malformed-json", "invalid-setting", "directory"]) {
+      const root = join(temporaryRoot, kind);
+      const config = join(root, ".engram", "config.json");
+      mkdirSync(dirname(config), { recursive: true });
+      if (kind === "directory") {
+        mkdirSync(config);
+        writeFileSync(join(config, "keep.txt"), "original");
+      } else {
+        writeFileSync(config, kind === "malformed-json" ? "{" : '{"search":{"stemming":1}}');
+      }
+      const before = snapshot(root);
+      const rejected = spawnSync(process.execPath, [CLI, "init", root], {
+        encoding: "utf8", timeout: 15_000, windowsHide: true,
+      });
+      assert.equal(rejected.status, 1);
+      assert.equal(rejected.stdout, "");
+      assert.match(rejected.stderr, /vault config is invalid or unreadable/);
+      assert.equal(snapshot(root), before, "init modified files after a failed config check");
+    }
     const inventory = z.object({
       total: z.number(), byTier: z.record(z.string(), z.number()),
       byStatus: z.record(z.string(), z.number()),
