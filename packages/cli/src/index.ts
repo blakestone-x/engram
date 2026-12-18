@@ -7,7 +7,7 @@
  */
 
 import { createRequire } from "node:module";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { Command, Option } from "commander";
 import pc from "picocolors";
@@ -210,6 +210,20 @@ program
     }
   });
 
+function getReadTarget(vault: Vault, idOrPath: string): Memory | null {
+  const exact = getMemory(vault, idOrPath);
+  if (exact) return exact;
+
+  // Shell completion may prefix a vault-relative path with "./". Only look
+  // up that literal path within the indexed notes; don't resolve filesystem
+  // paths or reinterpret a prefixed ID as an unprefixed ID.
+  const portable = idOrPath.split(sep).join("/");
+  if (!portable.startsWith("./")) return null;
+  const path = portable.slice(2);
+  const target = getMemory(vault, path);
+  return target?.path === path ? target : null;
+}
+
 program
   .command("show")
   .argument("<id-or-path>", "memory id or vault-relative Markdown path")
@@ -218,7 +232,7 @@ program
   .option("-d, --dir <dir>", "vault directory")
   .action((idOrPath: string, opts) => {
     const vault = resolveVault(opts.dir);
-    const memory = getMemory(vault, idOrPath);
+    const memory = getReadTarget(vault, idOrPath);
     if (!memory) return program.error("Memory not found. Use an id from recall or search.");
     // Exact paths remain usable to inspect conflicting copies before repair.
     if (idOrPath === memory.frontmatter.id && hasDuplicateTarget(vault, new Set([idOrPath]))) {
@@ -241,7 +255,7 @@ program
   .option("-d, --dir <dir>", "vault directory")
   .action((idOrPath: string, opts) => {
     const vault = resolveVault(opts.dir);
-    const memory = getMemory(vault, idOrPath);
+    const memory = getReadTarget(vault, idOrPath);
     if (!memory) return program.error("Memory not found. Use an id from recall or search.");
 
     const memories = listMemories(vault);

@@ -320,8 +320,19 @@ async function main() {
     assert.equal(shown.frontmatter.importance, 6);
     assert.match(shown.body, /survives recall and reinforcement/);
     const original = readFileSync(join(cliVault, shown.path), "utf8");
-    for (const key of [hit.id, shown.path]) {
+    const relativeReadPath = "." + sep + shown.path.split("/").join(sep);
+    for (const key of [hit.id, shown.path, relativeReadPath, "./" + shown.path]) {
       assert.equal(cli(["show", key, "--dir", cliVault]), original);
+    }
+    assert.equal(cli(["show", relativeReadPath, "--json", "--dir", cliVault]),
+                 cli(["show", shown.path, "--json", "--dir", cliVault]));
+    for (const target of [join(cliVault, shown.path), "./" + hit.id, "./episodic/../" + shown.path]) {
+      const invalidPath = spawnSync(process.execPath, [CLI, "show", target, "--dir", cliVault], {
+        encoding: "utf8", timeout: 15_000, windowsHide: true,
+      });
+      assert.equal(invalidPath.status, 1);
+      assert.equal(invalidPath.stdout, "");
+      assert.match(invalidPath.stderr, /Memory not found/);
     }
     const missing = spawnSync(process.execPath, [CLI, "show", "missing", "--dir", cliVault], {
       encoding: "utf8", timeout: 15_000, windowsHide: true,
@@ -410,6 +421,8 @@ async function main() {
 
     const beforeLinks = snapshot(cliVault);
     const links = decode(cli(["links", derived.path, "--json", "--dir", cliVault]));
+    const nativeLinkPath = "." + sep + derived.path.split("/").join(sep);
+    assert.deepEqual(decode(cli(["links", nativeLinkPath, "--json", "--dir", cliVault])), links);
     assert.deepEqual(links, {
       memory: { id: derived.frontmatter.id, title: "Beacon review", path: derived.path, status: "active" },
       outgoing: [
