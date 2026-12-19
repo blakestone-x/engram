@@ -10,8 +10,8 @@
  * Freshness model: the cache is loaded once and trusted for the life of the
  * process. A CLI command is one process, so it always reflects disk at start. A
  * long-running host (the panel server) calls `refreshStore` to pick up external
- * edits — that does a cheap `stat` sweep and re-parses only files whose mtime
- * changed. `invalidateStore` drops the cache entirely (tests).
+ * edits — that does a cheap `stat` sweep and re-parses files whose metadata
+ * changed, including replacements that preserve modification time. `invalidateStore` drops the cache entirely (tests).
  */
 
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
@@ -20,12 +20,25 @@ import { parseFrontmatterWithIdProvenance } from "./frontmatter.js";
 import type { Memory } from "./types.js";
 import { TIERS } from "./types.js";
 
+interface FileStamp {
+  signature: string;
+  mtime: number;
+}
+
+function fileStamp(path: string): FileStamp {
+  const info = statSync(path, { bigint: true });
+  return {
+    signature: `${info.dev}:${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`,
+    mtime: Number(info.mtimeNs) / 1e6,
+  };
+}
+
 interface StoreEntry {
   loaded: boolean;
   memories: Memory[];
   byId: Map<string, Memory>;
   byPath: Map<string, Memory>;
-  mtimes: Map<string, number>; // absPath -> mtimeMs
+  stamps: Map<string, FileStamp>; // absPath -> observed filesystem metadata
 }
 
 const cache = new Map<string, StoreEntry>();
@@ -99,29 +112,29 @@ function rebuildIndexes(entry: StoreEntry): void {
 }
 
 function emptyEntry(): StoreEntry {
-  return { loaded: false, memories: [], byId: new Map(), byPath: new Map(), mtimes: new Map() };
+  return { loaded: false, memories: [], byId: new Map(), byPath: new Map(), stamps: new Map() };
 }
 
 /**
- * Scan the filesystem and reconcile the cache: reuse memories whose mtime is
+ * Scan the filesystem and reconcile the cache: reuse memories whose metadata is
  * unchanged, re-parse the rest, drop deleted ones. This is the only place that
  * touches disk for reads.
  */
 function scan(root: string, entry: StoreEntry): void {
-  const current = new Map<string, number>();
+  const current = new Map<string, FileStamp>();
   for (const tier of TIERS) {
     for (const abs of walkMarkdown(join(root, tier))) {
-      current.set(abs, statSync(abs).mtimeMs);
+      current.set(abs, fileStamp(abs));
     }
   }
   const prevByAbs = new Map(entry.memories.map((m) => [m.absPath, m]));
   const memories: Memory[] = [];
-  for (const [abs, mt] of current) {
-    const reusable = entry.mtimes.get(abs) === mt ? prevByAbs.get(abs) : undefined;
+  for (const [abs, stamp] of current) {
+    const reusable = entry.stamps.get(abs)?.signature === stamp.signature ? prevByAbs.get(abs) : undefined;
     memories.push(reusable ?? readMemoryFile(root, abs));
   }
   entry.memories = memories;
-  entry.mtimes = current;
+  entry.stamps = current;
   entry.loaded = true;
   rebuildIndexes(entry);
 }
@@ -167,15 +180,13 @@ export function putMemory(root: string, memory: Memory): void {
   }
   entry.byId.set(memory.frontmatter.id, memory);
   entry.byPath.set(memory.path, memory);
-  if (existsSync(memory.absPath)) entry.mtimes.set(memory.absPath, statSync(memory.absPath).mtimeMs);
+  if (existsSync(memory.absPath)) entry.stamps.set(memory.absPath, fileStamp(memory.absPath));
 }
 
-/** Map of memory id → file mtimeMs, for index staleness detection (in-memory). */
-export function storeSignature(root: string): Map<string, number> {
+/** Map of memory id to file metadata for lexical index reconciliation. */
+export function storeSignature(root: string): Map<string, FileStamp | undefined> {
   const entry = getEntry(root);
-  const sig = new Map<string, number>();
-  for (const m of entry.memories) sig.set(m.frontmatter.id, entry.mtimes.get(m.absPath) ?? 0);
-  return sig;
+  return new Map(entry.memories.map(m => [m.frontmatter.id, entry.stamps.get(m.absPath)]));
 }
 
 /** Drop the cache for a vault (or all vaults). Mainly for tests. */

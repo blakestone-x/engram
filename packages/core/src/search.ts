@@ -7,7 +7,7 @@
  *   frequency for IDF. This replaces v0.1's title-repetition hack, which distorted
  *   document length and term statistics.
  * - **Self-healing incremental index** — `ensureIndex` compares the vault's per-file
- *   mtimes against the index and reconciles only changed/added/removed documents,
+ *   metadata stamps against the index and reconciles only changed/added/removed documents,
  *   so a write no longer triggers a full rebuild.
  * - **Deprecated memories are excluded by default** (set `includeDeprecated` to keep them).
  * - Optional Porter **stemming** so word variants match.
@@ -25,7 +25,7 @@ import { appendRun } from "./vault.js";
 import { storeMemories, storeSignature } from "./store.js";
 import type { FieldStats, IndexedDoc, IndexFile, Memory, SearchHit, SearchOptions, Vault } from "./types.js";
 
-const INDEX_VERSION = 4; // Older indexes do not record their stemming mode.
+const INDEX_VERSION = 5; // Older indexes lack file stamps beyond modification time.
 const FIELDS = ["title", "summary", "body"] as const;
 type Field = (typeof FIELDS)[number];
 
@@ -50,7 +50,7 @@ function emptyFieldStats<T>(value: () => T): FieldStats<T> {
   return { title: value(), summary: value(), body: value() };
 }
 
-function buildDoc(m: Memory, mtime: number, stem: boolean): IndexedDoc {
+function buildDoc(m: Memory, mtime: number, fileSignature: string | undefined, stem: boolean): IndexedDoc {
   const tf = emptyFieldStats<Record<string, number>>(() => ({}));
   const fieldLen = emptyFieldStats<number>(() => 0);
   for (const field of FIELDS) {
@@ -68,6 +68,7 @@ function buildDoc(m: Memory, mtime: number, stem: boolean): IndexedDoc {
     scope: m.frontmatter.scope,
     visibility: m.frontmatter.visibility,
     mtime,
+    fileSignature,
     fieldLen,
     tf,
     text: snippetText(m),
@@ -122,7 +123,8 @@ export function buildIndex(vault: Vault, log = false): IndexFile {
     df: {},
   };
   for (const m of storeMemories(vault.root)) {
-    const doc = buildDoc(m, sig.get(m.frontmatter.id) ?? 0, stem);
+    const stamp = sig.get(m.frontmatter.id);
+    const doc = buildDoc(m, stamp?.mtime ?? 0, stamp?.signature, stem);
     index.docs[doc.id] = doc;
     addToDf(index, doc);
   }
@@ -147,11 +149,11 @@ function reconcile(vault: Vault, index: IndexFile): IndexFile {
   }
   for (const m of storeMemories(vault.root)) {
     const id = m.frontmatter.id;
-    const mtime = sig.get(id) ?? 0;
+    const stamp = sig.get(id);
     const cur = index.docs[id];
-    if (cur && cur.mtime === mtime) continue;
+    if (cur && stamp && cur.fileSignature === stamp.signature) continue;
     if (cur) removeFromDf(index, cur);
-    const doc = buildDoc(m, mtime, stem);
+    const doc = buildDoc(m, stamp?.mtime ?? 0, stamp?.signature, stem);
     index.docs[id] = doc;
     addToDf(index, doc);
     changed = true;

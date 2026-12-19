@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -1093,6 +1093,25 @@ async function main() {
         "show", external.id, "--json", "--dir", mcpVault,
       ]))).path;
       const note = join(mcpVault, path);
+      // A file sync can replace the bytes and preserve mtime, even at equal size.
+      const savedMtime = new Date("2024-01-01T00:00:00Z");
+      utimesSync(note, savedMtime, savedMtime);
+      assert.ok((await callTool(client, "engram_recall", { query: "green cabinet" })).includes(external.id));
+      const beforeSync = statSync(note);
+      const synced = note + ".sync";
+      const oldText = readFileSync(note, "utf8");
+      const newText = oldText.replace("green cabinet", "blue cupboard");
+      assert.notEqual(newText, oldText);
+      writeFileSync(synced, newText, "utf8");
+      utimesSync(synced, savedMtime, savedMtime);
+      renameSync(synced, note);
+      assert.equal(statSync(note).size, beforeSync.size);
+      assert.equal(statSync(note).mtimeMs, beforeSync.mtimeMs);
+      const cliSync = Recall.parse(decode(cli(["recall", "blue cupboard", "--json", "--dir", mcpVault])));
+      assert.equal(cliSync[0]?.id, external.id);
+      assert.match(await callTool(client, "engram_recall", { query: "green cabinet" }), /^No matches/);
+      assert.ok((await callTool(client, "engram_context", { query: "blue cupboard" })).includes(external.id));
+      assert.equal(readFileSync(note, "utf8"), newText);
       const duplicatePath = join(mcpVault, "working", "synced copy.md");
       cpSync(note, duplicatePath);
       const mcpBefore = snapshot(mcpVault);

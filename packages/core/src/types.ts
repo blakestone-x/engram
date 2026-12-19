@@ -257,8 +257,10 @@ export interface IndexedDoc {
   tier: Tier;
   type: string;
   status: MemoryStatus;
-  /** File mtimeMs at index time, for incremental staleness detection. */
+  /** File mtimeMs at index time. */
   mtime: number;
+  /** Derived metadata stamp for incremental staleness detection. */
+  fileSignature?: string;
   fieldLen: FieldStats<number>;
   /** Per-field term frequencies for BM25F. */
   tf: FieldStats<Record<string, number>>;

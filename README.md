@@ -80,6 +80,8 @@ Use `engram search "checkout timeout" --scope billing --dir ../agent-memory` to 
 
 Both `search` and `recall` accept `--limit <n>` (default 10). Use a non-negative whole number. Zero returns no matches. Invalid limits exit with status 1 before any memories can be reinforced.
 
+The lexical index is derived from Markdown and rebuilds once when its format changes. Refresh checks file metadata beyond modification time, so a same-size sync replacement that preserves mtime can still be detected. This is not verification of file contents.
+
 Recall prints each memory's ID alongside its score, tier, retention, and reinforcement count. Use `show <memory-id>` to read the original Markdown without changing the memory. You can also pass a vault-relative Markdown path, including a shell-completed `./` prefix. `links` accepts the same paths. Add `--json` for the relative `path`, parsed `frontmatter`, and `body`. A missing memory or duplicate ID exits with status 1. For duplicate IDs, `engram doctor` lists both vault-relative paths on each conflict line. Compare the copies with `engram show <path>` before editing.
 
 Use `engram recall <query> --as-of YYYY-MM-DD` (or MCP `as_of`) to exclude
