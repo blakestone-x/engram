@@ -1,5 +1,5 @@
 /**
- * Local control-panel API. A dependency-free `node:http` server bound to
+ * Local control-panel API. A `node:http` server bound to
  * loopback that exposes the engine as JSON and (optionally) serves the built
  * panel SPA. No auth by design — it listens on 127.0.0.1 only.
  */
@@ -7,8 +7,9 @@
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer as createHttpServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, join, normalize } from "node:path";
+import { z } from "zod";
 import { runConsolidation } from "./consolidate.js";
-import { decayReport, retentionFor, runDecay } from "./decay.js";
+import { decayReport, retentionFor, runDecay, StaleDecayPreviewError } from "./decay.js";
 import { buildGraph } from "./graph.js";
 import { recall } from "./recall.js";
 import { buildIndex, search } from "./search.js";
@@ -16,6 +17,14 @@ import { vaultStats } from "./stats.js";
 import { refreshStore } from "./store.js";
 import { AmbiguousReinforceError, getMemory, listMemories, readRuns, reinforce } from "./vault.js";
 import type { Tier, Vault } from "./types.js";
+import { TIERS } from "./types.js";
+
+const decayRequest = z.object({
+  apply: z.boolean().optional(),
+  expected: z.array(z.object({
+    id: z.string(), path: z.string(), title: z.string(), tier: z.enum(TIERS),
+  })).optional(),
+});
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -61,7 +70,8 @@ export function createServer(vault: Vault, options: ServerOptions = {}) {
 
     try {
       if (path.startsWith("/api/")) {
-        refreshStore(vault.root); // reflect external edits made since the last request
+        // Decay reads its request first, then refreshes immediately before planning.
+        if (method !== "POST" || path !== "/api/ops/decay") refreshStore(vault.root);
         await handleApi(vault, req, res, method, path, url);
         return;
       }
@@ -71,7 +81,7 @@ export function createServer(vault: Vault, options: ServerOptions = {}) {
       }
       sendJson(res, 404, { error: "not found" });
     } catch (err) {
-      const status = err instanceof AmbiguousReinforceError ? 409 : 500;
+      const status = err instanceof AmbiguousReinforceError || err instanceof StaleDecayPreviewError ? 409 : 500;
       sendJson(res, status, { error: err instanceof Error ? err.message : String(err) });
     }
   });
@@ -183,8 +193,12 @@ async function handleApi(
 
   // POST /api/ops/*
   if (method === "POST" && path === "/api/ops/decay") {
-    const body = (await readBody(req)) as { apply?: boolean };
-    return sendJson(res, 200, runDecay(vault, { apply: body.apply }));
+    const body = decayRequest.safeParse(await readBody(req));
+    if (!body.success || (body.data.expected !== undefined && body.data.apply !== true)) {
+      return sendJson(res, 400, { error: "Invalid decay request. Provide reviewed candidates only when applying." });
+    }
+    refreshStore(vault.root);
+    return sendJson(res, 200, runDecay(vault, body.data));
   }
   if (method === "POST" && path === "/api/ops/consolidate") {
     const body = (await readBody(req)) as { apply?: boolean };

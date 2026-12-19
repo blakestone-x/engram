@@ -196,8 +196,8 @@ export const api = {
 
   runs: (limit = 50) => request<RunEvent[]>("/api/runs" + qs({ limit })),
 
-  opDecay: (apply: boolean) =>
-    request<DecaySummary>("/api/ops/decay", { method: "POST", body: JSON.stringify({ apply }) }),
+  opDecay: (apply: boolean, expected?: Pick<DecayRow, "id" | "path" | "title" | "tier">[]) =>
+    request<DecaySummary>("/api/ops/decay", { method: "POST", body: JSON.stringify({ apply, expected }) }),
 
   opConsolidate: (apply: boolean) =>
     request<ConsolidationSummary>("/api/ops/consolidate", {

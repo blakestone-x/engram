@@ -47,6 +47,7 @@ function DecayCard({ onApplied }: { onApplied?: () => void }) {
     setBusy(true);
     setError(null);
     setResult(null);
+    setPreview(null);
     try {
       setPreview(await api.opDecay(false));
     } catch (e) {
@@ -57,17 +58,20 @@ function DecayCard({ onApplied }: { onApplied?: () => void }) {
   }
 
   async function apply() {
-    if (!window.confirm("Deprecate all forgettable memories? This rewrites their frontmatter.")) {
+    if (!preview || !window.confirm("Deprecate the forgettable memories from this preview? This rewrites their frontmatter.")) {
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      const r = await api.opDecay(true);
+      const expected = preview.rows.filter(row => row.forgettable)
+        .map(({ id, path, title, tier }) => ({ id, path, title, tier }));
+      const r = await api.opDecay(true, expected);
       setResult(r);
       setPreview(null);
       onApplied?.();
     } catch (e) {
+      setPreview(null);
       wrap(e);
     } finally {
       setBusy(false);

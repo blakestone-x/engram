@@ -108,43 +108,50 @@ export function decayReport(vault: Vault, now: Date = new Date()): RetentionResu
     .sort((a, b) => a.retention - b.retention);
 }
 
+type ReviewedDecayTarget = Pick<RetentionResult, "id" | "path" | "title" | "tier">;
+
+export class StaleDecayPreviewError extends Error {
+  constructor() {
+    super("Decay candidates changed since preview. Run a new dry run. Nothing deprecated.");
+  }
+}
+
 /**
  * Run a decay pass. Dry-run by default (reports only). With `apply`, forgettable
  * memories are set to `deprecated`, rewritten, and logged.
  */
 export function runDecay(
   vault: Vault,
-  options: { apply?: boolean } = {},
+  options: { apply?: boolean; expected?: readonly ReviewedDecayTarget[] } = {},
   now: Date = new Date(),
 ): DecayRunSummary {
   const apply = options.apply ?? false;
-  const memories = listMemories(vault);
-  const rows: RetentionResult[] = [];
-  let forgettable = 0;
-  let deprecated = 0;
+  const plan = listMemories(vault).map(memory => ({ memory, row: resultFor(memory, vault.config.decay, now) }));
+  const candidates = plan.filter(({ row }) => row.forgettable);
+  const rows = plan.map(({ row }) => row).sort((a, b) => a.retention - b.retention);
 
-  for (const memory of memories) {
-    const row = resultFor(memory, vault.config.decay, now);
-    rows.push(row);
-    if (!row.forgettable) continue;
-    forgettable += 1;
-    if (apply) {
+  if (apply) {
+    if (options.expected !== undefined) {
+      const expected = new Map(options.expected.map(target => [target.path, target]));
+      if (expected.size !== options.expected.length || expected.size !== candidates.length ||
+          candidates.some(({ row }) => {
+            const target = expected.get(row.path);
+            return !target || target.id !== row.id || target.title !== row.title || target.tier !== row.tier;
+          })) throw new StaleDecayPreviewError();
+    }
+    for (const { memory } of candidates) {
       memory.frontmatter.status = "deprecated";
       memory.frontmatter.last_reviewed = today(now);
       writeMemory(vault, memory);
-      deprecated += 1;
     }
-  }
-
-  rows.sort((a, b) => a.retention - b.retention);
-
-  if (apply) {
     appendRun(vault, {
       kind: "decay",
       at: now.toISOString(),
-      detail: { evaluated: memories.length, deprecated, threshold: vault.config.decay.deprecateThreshold },
+      detail: { evaluated: plan.length, deprecated: candidates.length, threshold: vault.config.decay.deprecateThreshold },
     });
   }
 
-  return { evaluated: memories.length, forgettable, deprecated, applied: apply, rows };
+  return {
+    evaluated: plan.length, forgettable: candidates.length, deprecated: apply ? candidates.length : 0, applied: apply, rows,
+  };
 }

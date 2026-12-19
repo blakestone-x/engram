@@ -1266,6 +1266,69 @@ async function main() {
       await closeServer(server);
     }
     console.log("Panel HTML, built JavaScript, and 14-memory HTTP response passed");
+    const decayVault = initVault(join(temporaryRoot, "panel-decay-preview"));
+    const decayInput = join(temporaryRoot, "decay-import.jsonl");
+    /** @param {string} id */
+    function importOld(id) {
+      writeFileSync(decayInput, JSON.stringify({
+        id, title: "Synthetic " + id, body: "Note marker, not a diagnostic.",
+        created: "2001-01-01", last_reinforced: "2001-01-01", importance: 1,
+      }) + "\n");
+      cli(["import", decayInput, "--dir", decayVault.root, "--require-ids"]);
+    }
+    importOld("first");
+    const decayServer = createServer(decayVault);
+    try {
+      const url = "http://127.0.0.1:" + await listen(decayServer) + "/api/ops/decay";
+      /** @param {object} body */
+      const post = (body) => fetch(url, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+        signal: AbortSignal.timeout(5_000),
+      });
+      const previewRow = z.object({
+        id: z.string(), path: z.string(), title: z.string(), tier: z.string(), forgettable: z.boolean(),
+      });
+      const summary = z.object({ deprecated: z.number(), rows: z.array(previewRow) });
+      async function preview() {
+        const response = await post({ apply: false });
+        assert.equal(response.status, 200);
+        return summary.parse(await response.json()).rows.filter(row => row.forgettable)
+          .map(({ id, path, title, tier }) => ({ id, path, title, tier }));
+      }
+      const first = await preview();
+      assert.deepEqual(first.map(row => row.id), ["first"]);
+      // Replace the reviewed candidate via independent CLI commands, with no
+      // change in the number of forgettable notes.
+      cli(["reinforce", "first", "--dir", decayVault.root]);
+      importOld("second");
+      const before = snapshot(decayVault.root);
+      const stale = await post({ apply: true, expected: first });
+      assert.equal(stale.status, 409);
+      assert.match(z.object({ error: z.string() }).parse(await stale.json()).error, /new dry run.*Nothing deprecated/);
+      assert.equal(snapshot(decayVault.root), before);
+      const current = await preview();
+      assert.deepEqual(current.map(row => row.id), ["second"]);
+      const wrongTitle = await post({ apply: true, expected: current.map(row => ({ ...row, title: "Different" })) });
+      assert.equal(wrongTitle.status, 409);
+      const invalid = await post({ apply: true, expected: null });
+      assert.equal(invalid.status, 400);
+      assert.equal(snapshot(decayVault.root), before);
+      const accepted = await post({ apply: true, expected: current });
+      assert.equal(accepted.status, 200);
+      assert.equal(summary.parse(await accepted.json()).deprecated, 1);
+      for (const [id, status] of [["first", "active"], ["second", "deprecated"]]) {
+        assert.ok(id && status);
+        const show = z.object({ frontmatter: z.object({ status: z.string() }) });
+        assert.equal(show.parse(decode(cli(["show", id, "--dir", decayVault.root, "--json"]))).frontmatter.status, status);
+      }
+      importOld("legacy");
+      const legacy = await post({ apply: true });
+      assert.equal(legacy.status, 200);
+      assert.equal(summary.parse(await legacy.json()).deprecated, 1);
+    } finally {
+      await closeServer(decayServer);
+    }
+    console.log("Panel decay refuses stale previews after CLI edits and accepts a fresh review");
     console.log("Engram smoke passed");
   } finally {
     assert.equal(dirname(resolve(temporaryRoot)), tempParent);

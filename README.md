@@ -176,6 +176,11 @@ node packages/cli/dist/index.js consolidate --apply --dir ../agent-memory
 node packages/cli/dist/index.js decay --apply --dir ../agent-memory
 ```
 
+The web panel checks that Decay's planned targets still match the last
+preview by ID, path, title, and tier. If they change, run a new dry run before
+applying. This checks the target list, not every part of each note, and does
+not lock out other processes.
+
 Run consolidation before decay when you want to preserve patterns from eligible episodes. Scheduling is external; Engram does not start a background maintenance daemon. See [the memory model](docs/MEMORY-MODEL.md) for formulas, worked examples, and current temporal-retrieval limitations.
 
 ## Storage and architecture
