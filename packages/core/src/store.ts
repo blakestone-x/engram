@@ -14,6 +14,7 @@
  * changed, including replacements that preserve modification time. `invalidateStore` drops the cache entirely (tests).
  */
 
+import { isUtf8 } from "node:buffer";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, join, relative, sep } from "node:path";
 import { parseFrontmatterWithIdProvenance } from "./frontmatter.js";
@@ -44,6 +45,12 @@ interface StoreEntry {
 const cache = new Map<string, StoreEntry>();
 // Keep read-time ID provenance out of public Memory objects and JSON.
 const temporaryIds = new WeakSet<Memory>();
+// Normal reads stay tolerant, but portable export must not silently replace invalid bytes.
+const invalidUtf8Sources = new WeakSet<Memory>();
+
+export function hasInvalidUtf8Source(memory: Memory): boolean {
+  return invalidUtf8Sources.has(memory);
+}
 
 export function hasTemporaryId(memory: Memory): boolean {
   return temporaryIds.has(memory);
@@ -77,10 +84,12 @@ function walkMarkdown(dir: string, onFailure?: ScanFailure): string[] {
 }
 
 export function readMemoryFile(root: string, absPath: string): Memory {
-  const raw = readFileSync(absPath, "utf8");
+  const bytes = readFileSync(absPath);
+  const raw = bytes.toString("utf8"); // Preserve BOM and normal tolerant read semantics.
   const { frontmatter, body, hasExplicitId } = parseFrontmatterWithIdProvenance(raw, basename(absPath, ".md"));
   const memory = { frontmatter, body, absPath, path: toPosix(relative(root, absPath)) };
   if (!hasExplicitId) temporaryIds.add(memory);
+  if (!isUtf8(bytes)) invalidUtf8Sources.add(memory);
   return memory;
 }
 
@@ -168,6 +177,7 @@ export function storeGet(root: string, idOrPath: string): Memory | null {
 /** Update the cache after a memory file has been written to disk. */
 export function putMemory(root: string, memory: Memory): void {
   temporaryIds.delete(memory); // The ID is now written in frontmatter.
+  invalidUtf8Sources.delete(memory); // writeMemory persisted fresh UTF-8 bytes.
   const entry = cache.get(root);
   if (!entry || !entry.loaded) return; // next load will pick it up
   const existing = entry.byId.get(memory.frontmatter.id);

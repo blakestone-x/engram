@@ -219,6 +219,11 @@ Export also stops if a note's ID contains characters that import cannot use
 in a filename. The error identifies the source note by vault-relative path;
 assign a portable ID and check links before retrying.
 
+Export also refuses a source note with invalid UTF-8 before printing or
+replacing a bundle. Fix the indicated file in the source vault before retrying;
+otherwise a restore could silently lose characters. UTF-8 notes with a byte
+order mark or an intentional replacement character are valid.
+
 Import generates new filenames. To keep links working, `engram export` converts
 exact vault-relative paths in frontmatter links to the target memory’s ID
 when that ID is unique. Existing IDs, unresolved links, body text and source

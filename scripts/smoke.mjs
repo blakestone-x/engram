@@ -734,6 +734,49 @@ async function main() {
     assert.equal(shownUtf8.body, body);
     console.log("CLI handoff rejects malformed UTF-8 and unpaired Unicode escapes without changing notes");
 
+    const byteSource = initVault(join(temporaryRoot, "export-byte-source")).root;
+    const byteDestination = initVault(join(temporaryRoot, "export-byte-restored")).root;
+    const sourceFolder = join(byteSource, "working");
+    const goodBody = "Literal � is not a decoding error. Café 🏺";
+    writeFileSync(join(sourceFolder, "a-valid.md"),
+      "\uFEFF---\nid: readable\ntitle: A valid note\n---\n" + goodBody + "\n", "utf8");
+    const byteBundle = join(temporaryRoot, "byte-bundle.jsonl");
+    cli(["export", "--dir", byteSource, "--out", byteBundle]);
+    const originalBundle = readFileSync(byteBundle, "utf8");
+    const item = z.object({ id: z.string(), body: z.string() }).parse(decode(originalBundle.trim()));
+    assert.deepEqual(item, { id: "readable", body: goodBody });
+    cli(["import", byteBundle, "--dir", byteDestination, "--require-ids"]);
+    assert.equal(z.object({ body: z.string() }).parse(decode(cli([
+      "show", "readable", "--dir", byteDestination, "--json",
+    ]))).body, goodBody);
+
+    const badNote = join(sourceFolder, "z-invalid.md");
+    writeFileSync(badNote, Buffer.concat([
+      Buffer.from("---\nid: damaged-source\ntitle: Not for diagnostics\n---\nA fictional body "),
+      Buffer.from([0xff]),
+      Buffer.from(".\n"),
+    ]));
+    const byteSourceBefore = snapshot(byteSource);
+    // Keep normal reads available for inspecting and repairing the source note.
+    const badShown = z.object({ body: z.string() }).parse(decode(cli([
+      "show", "damaged-source", "--dir", byteSource, "--json",
+    ])));
+    assert.equal(badShown.body, "A fictional body �.");
+    const nonexistentBundle = join(temporaryRoot, "no-partial-bundle.jsonl");
+    for (const flags of [[], ["--out", byteBundle], ["--out", nonexistentBundle]]) {
+      const failed = spawnSync(process.execPath, [
+        CLI, "export", "--dir", byteSource, ...flags,
+      ], { encoding: "utf8", timeout: 15_000, windowsHide: true });
+      assert.equal(failed.status, 1, failed.stderr);
+      assert.equal(failed.stdout, "");
+      assert.match(failed.stderr, /working\/z-invalid\.md.*not valid UTF-8/);
+      assert.doesNotMatch(failed.stderr, /Not for diagnostics|A fictional body/);
+      assert.equal(readFileSync(byteBundle, "utf8"), originalBundle);
+      assert.equal(existsSync(nonexistentBundle), false);
+      assert.equal(snapshot(byteSource), byteSourceBefore);
+    }
+    console.log("CLI export refuses lossy source bytes but restores valid BOM and replacement text");
+
     const importVault = initVault(join(temporaryRoot, "import-counts")).root;
     const old = z.object({ id: z.string(), path: z.string() }).parse(decode(
       cli(["add", "--dir", importVault, "--title", "Existing ceramic note", "--json"]),
