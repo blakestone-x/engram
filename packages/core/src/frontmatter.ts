@@ -173,7 +173,9 @@ export function serializeMemory(frontmatter: Frontmatter, body: string): string 
   if (frontmatter.scope) ordered.scope = frontmatter.scope;
   if (frontmatter.author) ordered.author = frontmatter.author;
   if (frontmatter.visibility) ordered.visibility = frontmatter.visibility;
-  const yaml = YAML.stringify(ordered, { lineWidth: 0 }).trimEnd();
+  // gray-matter's YAML reader also recognizes timestamps and legacy numbers.
+  // Quote ambiguous strings so a persisted ID or label reads back as itself.
+  const yaml = YAML.stringify(ordered, { lineWidth: 0, compat: "yaml-1.1" }).trimEnd();
   const cleanBody = body.replace(/^\n+/, "").trimEnd();
   return `---\n${yaml}\n---\n\n${cleanBody}\n`;
 }

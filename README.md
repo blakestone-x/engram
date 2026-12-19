@@ -214,6 +214,8 @@ Export stops if a note has no usable explicit `id` in its frontmatter, even if i
 can be read in place. Otherwise fresh exports could assign different merge keys
 to the same note and duplicate it on import. Add a stable, unique `id` to the
 source note and check links before exporting again.
+For hand-edited notes, quote IDs that look like dates or numbers
+(for example, `id: "2026-10-03"`) so YAML reads them as strings.
 
 Export also stops if a note's ID contains characters that import cannot use
 in a filename. The error identifies the source note by vault-relative path;

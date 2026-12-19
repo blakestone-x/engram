@@ -777,6 +777,53 @@ async function main() {
     }
     console.log("CLI export refuses lossy source bytes but restores valid BOM and replacement text");
 
+    const scalarSource = initVault(join(temporaryRoot, "import-scalar-source")).root;
+    const scalarRestore = initVault(join(temporaryRoot, "import-scalar-restore")).root;
+    const scalarInput = join(temporaryRoot, "plain-scalar-input.jsonl");
+    const dateId = "2026-10-03";
+    const dateMemory = {
+      id: dateId, title: dateId, summary: "2001-01-01", type: "1:20",
+      tags: ["1:20", dateId], scope: dateId, author: dateId,
+      created: "2021-06-01", valid_until: "2030-06-01",
+      body: "Synthetic observation at the ceramics workshop",
+    };
+    const linkedMemory = {
+      id: "linked-observation", title: "Follow-up observation",
+      links: [{ to: dateId, rel: "informed_by" }], body: "Synthetic follow-up",
+    };
+    writeFileSync(scalarInput, [dateMemory, linkedMemory].map((note) => JSON.stringify(note)).join("\n") + "\n");
+    const scalarFlags = ["import", scalarInput, "--dir", scalarSource, "--require-ids", "--json"];
+    const scalarBefore = snapshot(scalarSource);
+    const initialCounts = { imported: 2, skipped: 0, skippedExisting: 0, skippedRepeated: 0,
+      generatedIds: 0, suffixedPaths: 0 };
+    assert.deepEqual(decode(cli([...scalarFlags, "--dry-run"])), { dryRun: true, ...initialCounts });
+    assert.equal(snapshot(scalarSource), scalarBefore);
+    assert.deepEqual(decode(cli(scalarFlags)), { dryRun: false, ...initialCounts });
+    const fields = z.object({
+      id: z.string(), title: z.string(), summary: z.string(), type: z.string(), tags: z.array(z.string()),
+      scope: z.string(), author: z.string(), created: z.string(), valid_until: z.string(), body: z.string(),
+    });
+    for (const dir of [scalarSource, scalarRestore]) {
+      if (dir === scalarRestore) {
+        const output = join(temporaryRoot, "plain-scalar-export.jsonl");
+        cli(["export", "--dir", scalarSource, "--out", output]);
+        cli(["import", output, "--require-ids", "--dir", scalarRestore]);
+      }
+      const shown = z.object({ frontmatter: z.record(z.string(), z.unknown()), body: z.string() })
+        .parse(decode(cli(["show", dateId, "--dir", dir, "--json"])));
+      assert.deepEqual(fields.parse({ ...shown.frontmatter, body: shown.body }), dateMemory);
+      const linked = z.object({ frontmatter: z.object({
+        links: z.array(z.object({ to: z.string(), rel: z.string() })),
+      }) }).parse(decode(cli(["show", linkedMemory.id, "--dir", dir, "--json"])));
+      assert.deepEqual(linked.frontmatter.links, linkedMemory.links);
+    }
+    const scalarApplied = snapshot(join(scalarSource, "working"));
+    const repeatCounts = { ...initialCounts, imported: 0, skipped: 2, skippedExisting: 2 };
+    assert.deepEqual(decode(cli([...scalarFlags, "--dry-run"])), { dryRun: true, ...repeatCounts });
+    assert.deepEqual(decode(cli(scalarFlags)), { dryRun: false, ...repeatCounts });
+    assert.equal(snapshot(join(scalarSource, "working")), scalarApplied);
+    console.log("CLI preserves date-like strings and merge IDs across repeated import and restore");
+
     const importVault = initVault(join(temporaryRoot, "import-counts")).root;
     const old = z.object({ id: z.string(), path: z.string() }).parse(decode(
       cli(["add", "--dir", importVault, "--title", "Existing ceramic note", "--json"]),
