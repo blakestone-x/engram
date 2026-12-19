@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -480,6 +480,78 @@ async function main() {
     }
     assert.ok(!readdirSync(temporaryRoot).some(name => !name.trim()));
     console.log("Blank export destinations rejected without printing memories");
+    const archivalOutput = join(temporaryRoot, "atomic-backup");
+    mkdirSync(archivalOutput);
+    const existingBundle = join(archivalOutput, "last-good.jsonl");
+    const missingBundle = join(archivalOutput, "first-export.jsonl");
+    const existingBytes = '{"id":"older","title":"Earlier backup","body":"Earlier fictional backup"}\n';
+    writeFileSync(existingBundle, existingBytes);
+    if (process.platform !== "win32") chmodSync(existingBundle, 0o640);
+    const hook = join(temporaryRoot, "fixture-export-short-write.cjs");
+    writeFileSync(hook, `
+      const fs = require("node:fs");
+      const { syncBuiltinESMExports } = require("node:module");
+      const write = fs.writeFileSync;
+      const rename = fs.renameSync;
+      fs.writeFileSync = (target, content, options) => {
+        if (process.env.ENGRAM_FIXTURE_MODE === "short" &&
+            (typeof target === "number" || target === process.env.ENGRAM_FIXTURE_OUT) &&
+            typeof content === "string" && content.includes('"body"')) {
+          write(target, content.slice(0, 19), options);
+          throw Object.assign(new Error("synthetic private diagnostic"), { code: "ENOSPC" });
+        }
+        return write(target, content, options);
+      };
+      fs.renameSync = (from, target) => {
+        if (process.env.ENGRAM_FIXTURE_MODE === "rename" && target === process.env.ENGRAM_FIXTURE_OUT) {
+          throw Object.assign(new Error("synthetic rename diagnostic"), { code: "EACCES" });
+        }
+        return rename(from, target);
+      };
+      syncBuiltinESMExports();
+    `);
+    for (const target of [existingBundle, missingBundle]) {
+      for (const [mode, expected] of [["short", "ENOSPC"], ["rename", "EACCES"]]) {
+        const failed = spawnSync(process.execPath, [
+          "--require", hook, CLI, "export", "--dir", cliVault, "--out", target,
+        ], {
+          env: { ...process.env, ENGRAM_FIXTURE_OUT: target, ENGRAM_FIXTURE_MODE: mode },
+          encoding: "utf8", timeout: 15_000, windowsHide: true,
+        });
+        assert.equal(failed.status, 1, failed.stderr);
+        assert.equal(failed.stdout, "");
+        assert.match(failed.stderr, new RegExp(`Cannot write export file.*${expected}`));
+        assert.doesNotMatch(failed.stderr, /synthetic private diagnostic|synthetic rename diagnostic|oldest backup/);
+        assert.equal(readFileSync(existingBundle, "utf8"), existingBytes, "failed export damaged the prior bundle");
+        assert.deepEqual(readdirSync(archivalOutput), ["last-good.jsonl"], "failed export left another file");
+      }
+    }
+    if (process.platform !== "win32") {
+      const linkedBundle = join(archivalOutput, "linked.jsonl");
+      linkSync(existingBundle, linkedBundle);
+      const linked = spawnSync(process.execPath, [CLI, "export", "--dir", cliVault, "--out", linkedBundle], {
+        encoding: "utf8", timeout: 15_000, windowsHide: true,
+      });
+      assert.equal(linked.status, 1);
+      assert.match(linked.stderr, /must be a regular file/);
+      assert.equal(readFileSync(linkedBundle, "utf8"), existingBytes);
+      assert.equal(readFileSync(existingBundle, "utf8"), existingBytes);
+      rmSync(linkedBundle);
+    }
+    const actual = cli(["export", "--dir", cliVault]);
+    cli(["export", "--dir", cliVault, "--out", existingBundle]);
+    cli(["export", "--dir", cliVault, "--out", missingBundle]);
+    assert.equal(readFileSync(existingBundle, "utf8"), actual);
+    assert.equal(readFileSync(missingBundle, "utf8"), actual);
+    if (process.platform !== "win32") {
+      assert.equal(statSync(existingBundle).mode & 0o777, 0o640);
+      assert.equal(statSync(missingBundle).mode & 0o077, 0);
+    }
+    const restoredOutput = initVault(join(temporaryRoot, "atomic-restored"));
+    cli(["import", existingBundle, "--dir", restoredOutput.root, "--require-ids"]);
+    assert.equal(Stats.parse(decode(cli(["status", "--dir", restoredOutput.root, "--json"]))).total,
+      actual.trim().split("\n").length);
+    console.log("CLI export preserves prior backups on a short write or rename failure and restores a successful bundle");
     const byId = addMemory(openVault(cliVault), {
       title: "ID reference", tier: "working", links: [{ rel: "related", to: hit.id }],
     });

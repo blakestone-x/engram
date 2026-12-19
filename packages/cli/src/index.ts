@@ -8,10 +8,11 @@
 
 import { createRequire } from "node:module";
 import { dirname, join, resolve, sep } from "node:path";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { Command, Option } from "commander";
 import pc from "picocolors";
 import Table from "cli-table3";
+import { InvalidExportDestination, writeExportFile } from "./export-file.js";
 import {
   addMemory,
   addMemoryWithResult,
@@ -581,7 +582,13 @@ program
       return program.error(error.message);
     }
     if (opts.out !== undefined) {
-      writeFileSync(resolve(opts.out), `${jsonl}\n`, "utf8");
+      try {
+        writeExportFile(resolve(opts.out), `${jsonl}\n`);
+      } catch (error) {
+        if (error instanceof InvalidExportDestination) return program.error(error.message);
+        const code = (error as NodeJS.ErrnoException).code;
+        return program.error(`Cannot write export file${code ? ` (${code})` : ""}.`);
+      }
       console.log(pc.green(`Exported ${jsonl.split("\n").filter(Boolean).length} memories → ${opts.out}`));
     } else {
       process.stdout.write(`${jsonl}\n`);

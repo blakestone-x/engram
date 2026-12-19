@@ -215,6 +215,10 @@ If two source notes share an ID, export stops before printing a bundle or
 replacing a file chosen with `--out`. Run `engram doctor` in the source vault,
 assign each note a unique ID and check links before retrying. Use `--out`
 rather than shell redirection (`>`), which truncates a file before Engram runs.
+With `--out`, Engram writes a sibling file first and replaces the destination
+only once the new bundle has been written and closed. Use a regular file, not
+a link. The destination directory must allow creating files; this does not
+guarantee durability through a crash or coordinate concurrent writers.
 Export stops if a note has no usable explicit `id` in its frontmatter, even if it
 can be read in place. Otherwise fresh exports could assign different merge keys
 to the same note and duplicate it on import. Add a stable, unique `id` to the
