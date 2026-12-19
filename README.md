@@ -225,6 +225,9 @@ the source vault if available. Run `engram doctor` after merging to check links.
 
 Preview a merge with `engram import memories.jsonl --dry-run --dir <vault>`.
 The bundle must be valid UTF-8 (an optional byte-order mark is accepted).
+JSON escapes must also decode to valid Unicode in persisted fields. Import
+rejects unpaired surrogates before writing any notes rather than silently
+replacing characters. Export rejects notes that would fail this same check.
 Malformed bytes stop both preview and apply before any notes are written.
 Remove `--dry-run` to write. Existing IDs and later repeats are skipped.
 Add `--json` in either mode for a counts-only report. `dryRun` identifies preview

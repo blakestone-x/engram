@@ -688,9 +688,42 @@ async function main() {
         assert.equal(snapshot(encodingVault), encodingBefore, "invalid bytes modified the destination");
       }
     }
+    const badEscaped = join(temporaryRoot, "unpaired.jsonl");
+    for (const row of [
+      { id: "bad-body", body: "fixture \uD800" },
+      { id: "bad-id-\uDC00", body: "fixture" },
+      { id: "bad-link", links: [{ to: "\uDFFF", rel: "related" }] },
+    ]) {
+      const bundle = '{"id":"good","title":"intact first row"}\n' + JSON.stringify(row) + "\n";
+      writeFileSync(badEscaped, bundle, "utf8");
+      for (const flags of [[], ["--dry-run"]]) {
+        const failed = spawnSync(process.execPath, [
+          CLI, "import", badEscaped, "--dir", encodingVault, "--require-ids", "--json", ...flags,
+        ], { encoding: "utf8", timeout: 15_000, windowsHide: true });
+        assert.equal(failed.status, 1, failed.stderr);
+        assert.equal(failed.stdout, "");
+        assert.match(failed.stderr, /Invalid Unicode on line 2: unpaired surrogate/);
+        assert.doesNotMatch(failed.stderr, /intact first row|fixture|bad-link/);
+        assert.equal(snapshot(encodingVault), encodingBefore, "invalid Unicode modified the destination");
+      }
+    }
+
+    const badTextSource = initVault(join(temporaryRoot, "export-unpaired")).root;
+    writeFileSync(join(badTextSource, "working", "invalid.md"),
+      '---\nid: "fixture-\\uD800"\n---\nFictional note\n', "utf8");
+    const refusedBundle = join(temporaryRoot, "refused.jsonl");
+    const failedExport = spawnSync(process.execPath, [
+      CLI, "export", "--dir", badTextSource, "--out", refusedBundle,
+    ], { encoding: "utf8", timeout: 15_000, windowsHide: true });
+    assert.equal(failedExport.status, 1, failedExport.stderr);
+    assert.equal(failedExport.stdout, "");
+    assert.match(failedExport.stderr, /contains an unpaired Unicode surrogate/);
+    assert.equal(existsSync(refusedBundle), false);
     const validUtf8 = join(temporaryRoot, "international.jsonl");
-    const body = "Café ☕ and literal replacement glyph �";
-    writeFileSync(validUtf8, "\uFEFF" + JSON.stringify({ id: "international", body }) + "\n", "utf8");
+    const body = "Café ☕ and literal replacement glyph � and emoji 🏺";
+    const validRow = JSON.stringify({ id: "international", body })
+      .replace("🏺", "\\ud83c\\udffa");
+    writeFileSync(validUtf8, "\uFEFF" + validRow + "\n", "utf8");
     const importedUtf8 = z.object({ imported: z.number() }).parse(decode(cli([
       "import", validUtf8, "--dir", encodingVault, "--require-ids", "--json",
     ])));
@@ -699,7 +732,7 @@ async function main() {
       "show", "international", "--dir", encodingVault, "--json",
     ])));
     assert.equal(shownUtf8.body, body);
-    console.log("CLI import rejects malformed UTF-8 for file and stdin without changing notes");
+    console.log("CLI handoff rejects malformed UTF-8 and unpaired Unicode escapes without changing notes");
 
     const importVault = initVault(join(temporaryRoot, "import-counts")).root;
     const old = z.object({ id: z.string(), path: z.string() }).parse(decode(

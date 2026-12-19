@@ -23,6 +23,14 @@ function hasUnsupportedIdCharacters(id: string): boolean {
   return /[<>:"/\\|?*\u0000-\u001f]/u.test(id);
 }
 
+// JSON/YAML escape syntax can carry lone UTF-16 surrogates even when the
+// source bytes are valid UTF-8. Reject only strings we would persist.
+function hasInvalidUnicode(value: unknown): boolean {
+  if (typeof value === "string") return /[\uD800-\uDFFF]/u.test(value);
+  if (value && typeof value === "object") return Object.values(value).some(hasInvalidUnicode);
+  return false;
+}
+
 // Leave room within a 255-byte filename for .md, a numeric collision suffix
 // (up to 17 bytes), and writeMemory's 13-byte temporary suffix.
 const IMPORT_STEM_BYTES = 222;
@@ -62,6 +70,12 @@ export function exportJsonl(vault: Vault): string {
       throw new SyntaxError(
         `Cannot export: memory ID in ${JSON.stringify(path)} contains characters that import cannot use in a filename. ` +
           "Assign a portable ID and check links before retrying.",
+      );
+    }
+    if (hasInvalidUnicode(memory.frontmatter) || hasInvalidUnicode(memory.body)) {
+      throw new SyntaxError(
+        `Cannot export: memory in ${quotePath(path)} contains an unpaired Unicode surrogate. ` +
+          "Correct its text before retrying.",
       );
     }
     // Import skips repeated IDs. Never emit a bundle that would drop a note.
@@ -148,6 +162,9 @@ export function importJsonl(
     }
     const body = obj.body ?? "";
     const frontmatter = coerceFrontmatter(obj, typeof obj.title === "string" ? obj.title : "imported");
+    if (hasInvalidUnicode(frontmatter) || hasInvalidUnicode(body)) {
+      throw new SyntaxError(`Invalid Unicode on line ${index + 1}: unpaired surrogate. No notes imported.`);
+    }
     // Imported IDs become part of a filename on each supported OS.
     if (hasUnsupportedIdCharacters(frontmatter.id)) {
       throw new SyntaxError(`Invalid memory id on line ${index + 1}.`);
