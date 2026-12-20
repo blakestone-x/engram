@@ -182,6 +182,10 @@ node packages/cli/dist/index.js consolidate --apply --dir ../agent-memory
 node packages/cli/dist/index.js decay --apply --dir ../agent-memory
 ```
 
+Consolidation refuses a preview or apply if a selected source shares its ID
+with another file in the vault. Run `engram doctor` to find the copies.
+Duplicates outside the selected clusters do not block the run.
+
 The web panel checks that Decay's planned targets still match the last
 preview by ID, path, title, and tier. If they change, run a new dry run before
 applying. This checks the target list, not every part of each note, and does

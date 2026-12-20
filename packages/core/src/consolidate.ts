@@ -37,9 +37,9 @@ interface Cluster {
   members: Candidate[];
 }
 
-function eligible(vault: Vault, now: Date): Candidate[] {
+function eligible(vault: Vault, now: Date, memories: Memory[]): Candidate[] {
   const c = vault.config.consolidation;
-  return listMemories(vault)
+  return memories
     .filter((m) => {
       const fm = m.frontmatter;
       return (
@@ -113,6 +113,12 @@ function synthesizeBody(cl: Cluster): string {
   ].join("\n");
 }
 
+export class AmbiguousConsolidationError extends Error {
+  constructor() {
+    super("Cannot consolidate a selected source with a duplicate memory ID. Run engram doctor. Nothing written.");
+  }
+}
+
 /**
  * Run consolidation. Dry-run by default (returns the planned clusters). With
  * `apply`, writes one semantic memory per kept cluster and marks sources
@@ -125,10 +131,22 @@ export function runConsolidation(
 ): ConsolidationRunSummary {
   const apply = options.apply ?? false;
   const c = vault.config.consolidation;
-  const candidates = eligible(vault, now);
+  const memories = listMemories(vault);
+  const candidates = eligible(vault, now, memories);
   const kept = cluster(candidates, c.clusterThreshold)
     .filter((cl) => cl.members.length >= c.minClusterSize)
     .slice(0, c.maxPerRun);
+
+  // Clustering works on files, but semantic links and updates identify
+  // sources by ID. Validate every kept cluster against the entire vault
+  // before writing the first one; a duplicate may be outside eligibility.
+  const selectedIds = new Set(kept.flatMap(cl => cl.members.map(m => m.memory.frontmatter.id)));
+  const seen = new Set<string>();
+  for (const { frontmatter: { id } } of memories) {
+    if (!selectedIds.has(id)) continue;
+    if (seen.has(id)) throw new AmbiguousConsolidationError();
+    seen.add(id);
+  }
 
   const clusters: ConsolidationCluster[] = [];
   let written = 0;

@@ -8,7 +8,7 @@ import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer as createHttpServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, join, normalize } from "node:path";
 import { z } from "zod";
-import { runConsolidation } from "./consolidate.js";
+import { AmbiguousConsolidationError, runConsolidation } from "./consolidate.js";
 import { decayReport, retentionFor, runDecay, StaleDecayPreviewError } from "./decay.js";
 import { buildGraph } from "./graph.js";
 import { recall } from "./recall.js";
@@ -81,7 +81,8 @@ export function createServer(vault: Vault, options: ServerOptions = {}) {
       }
       sendJson(res, 404, { error: "not found" });
     } catch (err) {
-      const status = err instanceof AmbiguousReinforceError || err instanceof StaleDecayPreviewError ? 409 : 500;
+      const status = err instanceof AmbiguousReinforceError ||
+        err instanceof AmbiguousConsolidationError || err instanceof StaleDecayPreviewError ? 409 : 500;
       sendJson(res, status, { error: err instanceof Error ? err.message : String(err) });
     }
   });

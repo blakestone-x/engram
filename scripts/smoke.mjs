@@ -1451,6 +1451,72 @@ async function main() {
     }
     console.log("Panel filters by the whole vault before its row limit, without modifying any notes");
 
+    const consolidateVault = initVault(join(temporaryRoot, "consolidate-conflict"));
+    /** @type {Map<string, string>} */
+    const sources = new Map();
+    for (const [scope, topic] of [["pottery", "Kiln glaze firing"], ["music", "Guitar rehearsal rhythm"]]) {
+      for (let n = 0; n < 3; n++) {
+        const memory = addMemory(consolidateVault, {
+          title: topic + " " + n, body: topic + " observation", tier: "episodic", scope,
+        });
+        memory.frontmatter.created = "2020-01-01";
+        memory.frontmatter.strength = 3;
+        writeMemory(consolidateVault, memory);
+        sources.set(memory.frontmatter.id, memory.path);
+      }
+    }
+    const consolidateArgs = ["consolidate", "--json", "--dir", consolidateVault.root];
+    const dry = z.object({ clusters: z.array(z.object({ sourceIds: z.array(z.string()) })) })
+      .parse(decode(cli(consolidateArgs)));
+    assert.equal(dry.clusters.length, 2);
+    const laterSource = dry.clusters[1]?.sourceIds[0];
+    assert.ok(laterSource);
+    const chosenPath = sources.get(laterSource);
+    assert.ok(chosenPath);
+    const unrelated = addMemory(consolidateVault, {
+      title: "Unrelated procedural rehearsal", tier: "procedural", scope: "elsewhere",
+    });
+    const copyPath = join(consolidateVault.root, "procedural", "manual-copy.md");
+    const unrelatedText = readFileSync(unrelated.absPath, "utf8");
+    writeFileSync(copyPath, unrelatedText.replace(unrelated.frontmatter.id, laterSource));
+    const beforeConflict = snapshot(consolidateVault.root);
+    for (const flags of [[], ["--apply"]]) {
+      const blocked = spawnSync(process.execPath, [CLI, ...consolidateArgs, ...flags], {
+        cwd: ROOT, encoding: "utf8", timeout: 15_000, windowsHide: true,
+      });
+      assert.equal(blocked.status, 1);
+      assert.equal(blocked.stdout, "");
+      assert.match(blocked.stderr, /duplicate memory ID.*Nothing written/);
+      for (const text of [laterSource, chosenPath, copyPath, unrelated.frontmatter.title]) {
+        assert.ok(!blocked.stderr.includes(text), "consolidation error disclosed fixture content");
+      }
+      assert.equal(snapshot(consolidateVault.root), beforeConflict, "ambiguous later cluster changed vault");
+    }
+    const consolidationServer = createServer(openVault(consolidateVault.root));
+    try {
+      const base = "http://127.0.0.1:" + await listen(consolidationServer) + "/api/ops/consolidate";
+      for (const apply of [false, true]) {
+        const result = await fetch(base, { method: "POST", body: JSON.stringify({ apply }), signal: AbortSignal.timeout(5_000) });
+        assert.equal(result.status, 409);
+        const { error } = z.object({ error: z.string() }).parse(await result.json());
+        assert.match(error, /duplicate memory ID.*Nothing written/);
+        assert.ok(!error.includes(laterSource));
+        assert.equal(snapshot(consolidateVault.root), beforeConflict);
+      }
+    } finally {
+      await closeServer(consolidationServer);
+    }
+    // Now the only duplicate is not eligible or selected.
+    writeFileSync(copyPath, unrelatedText);
+    const cleanApply = Consolidation.parse(decode(cli([...consolidateArgs, "--apply"])));
+    assert.equal(cleanApply.written, 2);
+    for (const filepath of sources.values()) {
+      assert.match(cli(["show", filepath, "--dir", consolidateVault.root]), /^status: consolidated$/m);
+    }
+    assert.equal(readFileSync(copyPath, "utf8"), unrelatedText);
+    assert.equal(readFileSync(unrelated.absPath, "utf8"), unrelatedText);
+    console.log("CLI and panel consolidation refuse ambiguous later clusters before any write");
+
     const decayVault = initVault(join(temporaryRoot, "panel-decay-preview"));
     const decayInput = join(temporaryRoot, "decay-import.jsonl");
     /** @param {string} id */

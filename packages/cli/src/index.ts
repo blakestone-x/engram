@@ -17,6 +17,7 @@ import {
   addMemory,
   addMemoryWithResult,
   AmbiguousAddError,
+  AmbiguousConsolidationError,
   AmbiguousReinforceError,
   buildIndex,
   buildVectors,
@@ -451,7 +452,13 @@ program
   .option("-d, --dir <dir>", "vault directory")
   .action((opts) => {
     const vault = resolveVault(opts.dir);
-    const summary = runConsolidation(vault, { apply: Boolean(opts.apply) });
+    let summary;
+    try {
+      summary = runConsolidation(vault, { apply: Boolean(opts.apply) });
+    } catch (error) {
+      if (!(error instanceof AmbiguousConsolidationError)) throw error;
+      return program.error(error.message);
+    }
     if (opts.json) return console.log(JSON.stringify(summary, null, 2));
     console.log(
       `Eligible ${pc.bold(String(summary.eligible))} · clusters ${pc.bold(String(summary.clusters.length))} · ` +

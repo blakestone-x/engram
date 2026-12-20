@@ -58,7 +58,7 @@ export {
 } from "./decay.js";
 
 // Consolidation
-export { runConsolidation } from "./consolidate.js";
+export { AmbiguousConsolidationError, runConsolidation } from "./consolidate.js";
 
 // Search & recall
 export { buildIndex, ensureIndex, search, invalidateIndex } from "./search.js";
