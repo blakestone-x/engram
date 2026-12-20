@@ -162,9 +162,14 @@ export function importJsonl(
     if (options.requireIds && obj.id === undefined) {
       throw new SyntaxError(`Missing memory id on line ${index + 1}; --require-ids does not generate IDs.`);
     }
+    // JSON numbers may already have lost precision before becoming merge
+    // keys. Reject unsafe parsed numbers instead of merging distinct IDs.
+    if (typeof obj.id === "number" && !Number.isSafeInteger(obj.id)) {
+      throw new SyntaxError(`Invalid memory id on line ${index + 1}: use a quoted string instead of a non-safe integer. No notes imported.`);
+    }
     // Only an omitted merge key should receive a fresh ID on every import.
     if (obj.id !== undefined && asId(obj.id) === null) {
-      throw new SyntaxError(`Invalid memory id on line ${index + 1}. Expected a non-blank string or finite number.`);
+      throw new SyntaxError(`Invalid memory id on line ${index + 1}. Expected a non-blank string or safe integer.`);
     }
     const body = obj.body ?? "";
     const frontmatter = coerceFrontmatter(obj, typeof obj.title === "string" ? obj.title : "imported");

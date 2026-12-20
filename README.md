@@ -254,8 +254,11 @@ of `skippedExisting` (first occurrence already in the destination) and
 `skippedRepeated` (subsequent lines with the same ID in the bundle).
 `generatedIds` and `suffixedPaths` count planned imports that needed a new ID
 or a filename suffix. The JSON contains no IDs, paths, titles or note text.
-Supply a non-blank string or finite number for `id` to make repeat imports
-safe. Omit `id` to generate a new ID on every import. For a repeatable
+Supply a non-blank string for exact ID text. Numeric `id` values are accepted
+only when their parsed value is a JavaScript safe integer (within
+±9,007,199,254,740,991). Write larger or fractional IDs as quoted strings so
+distinct identifiers cannot round to the same merge key. Omit `id` to
+generate a new ID on every import. For a repeatable
 migration, add `--require-ids` to both preview and apply: an omitted ID
 then stops the import before writing any notes. An explicit blank,
 null, or malformed ID always stops the import with a line number.

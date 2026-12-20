@@ -739,6 +739,45 @@ async function main() {
     assert.equal(readFileSync(bundleWithLongIds, "utf8"), longBundleBytes);
     console.log("Long portable IDs and links survive CLI export and replay without overwriting colliding files");
 
+    const numericVault = initVault(join(temporaryRoot, "import-number-ids")).root;
+    const numericInput = join(temporaryRoot, "numeric-ids.jsonl");
+    const numericBefore = snapshot(numericVault);
+    for (const number of ["9007199254740992", "9007199254740993", "-9007199254740992", "1.25"]) {
+      const input = '{"id":"fictional-first","body":"first-row-notes"}\n' +
+        '{"id":' + number + ',"body":"unsafe-row-notes"}\n';
+      writeFileSync(numericInput, input, "utf8");
+      for (const file of [numericInput, "-"]) {
+        for (const mode of [[], ["--dry-run"]]) {
+          const failure = spawnSync(process.execPath, [
+            CLI, "import", file, "--dir", numericVault, "--require-ids", "--json", ...mode,
+          ], { input: file === "-" ? input : undefined, encoding: "utf8",
+            timeout: 15_000, windowsHide: true });
+          assert.equal(failure.status, 1, failure.stderr);
+          assert.equal(failure.stdout, "");
+          assert.match(failure.stderr, /Invalid memory id on line 2: use a quoted string/);
+          for (const secret of [number, "fictional-first", "first-row-notes", "unsafe-row-notes"]) {
+            assert.ok(!failure.stderr.includes(secret));
+          }
+          assert.equal(snapshot(numericVault), numericBefore);
+        }
+      }
+    }
+    const exactNumericIds = ["9007199254740991", "9007199254740992", "9007199254740993"];
+    writeFileSync(numericInput,
+      '{"id":9007199254740991,"title":"Safe numeric merge key"}\n' +
+      '{"id":"9007199254740992","title":"Ceramic sample A"}\n' +
+      '{"id":"9007199254740993","title":"Ceramic sample B"}\n', "utf8");
+    const countImport = z.object({ imported: z.number(), skipped: z.number() });
+    for (const mode of [[], ["--dry-run"]]) {
+      assert.deepEqual(countImport.parse(decode(cli([
+        "import", numericInput, "--dir", numericVault, "--require-ids", "--json", ...mode,
+      ]))), mode.length ? { imported: 0, skipped: 3 } : { imported: 3, skipped: 0 });
+    }
+    const ids = cli(["export", "--dir", numericVault]).trim().split("\n")
+      .map(line => z.object({ id: z.string() }).parse(decode(line)).id);
+    for (const id of exactNumericIds) assert.ok(ids.includes(id));
+    console.log("CLI rejects unsafe numeric IDs before any writes and preserves quoted large IDs");
+
     const encodingVault = initVault(join(temporaryRoot, "import-encoding")).root;
     const encodingBefore = snapshot(encodingVault);
     const badBytes = Buffer.concat([
@@ -1318,6 +1357,15 @@ async function main() {
       assert.ok((await asset.text()).length > 0);
       const stats = Stats.parse(await (await get(base + "api/stats")).json());
       assert.equal(stats.total, 14);
+      cli(["import", numericInput, "--dir", panelVault, "--require-ids"]);
+      for (const [id, title] of [
+        ["9007199254740992", "Ceramic sample A"], ["9007199254740993", "Ceramic sample B"],
+      ]) {
+        const detail = await get(base + "api/memories/" + id);
+        assert.deepEqual(z.object({ id: z.string(), title: z.string() }).parse(await detail.json()),
+          { id, title });
+      }
+
       const panelNote = addMemory(openVault(panelVault), { title: "Panel rehearsal note", tier: "working" });
       const panelCopy = join(panelVault, "working", "panel rehearsal copy.md");
       cpSync(panelNote.absPath, panelCopy);
