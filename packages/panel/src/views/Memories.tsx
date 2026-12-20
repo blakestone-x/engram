@@ -3,7 +3,7 @@
  * title, tier chip, type, strength, importance, and the signature retention
  * bar. Clicking a row opens the shared detail drawer.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   api,
   type MemoryListItem,
@@ -20,6 +20,8 @@ const SORTS: MemoryQuery["sort"][] = ["retention", "strength", "importance", "ti
 
 export function Memories() {
   const [rows, setRows] = useState<MemoryListItem[]>([]);
+  const [types, setTypes] = useState<string[]>([]);
+  const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -30,37 +32,35 @@ export function Memories() {
   const [sort, setSort] = useState<NonNullable<MemoryQuery["sort"]>>("retention");
   const [q, setQ] = useState("");
 
-  function load() {
+  useEffect(() => {
+    const request = new AbortController();
+    const { signal } = request;
     setLoading(true);
     setError(null);
     api
-      .memories({ tier, status, sort, q, limit: 500 })
-      .then(setRows)
-      .catch((e) => setError(e instanceof Error ? e.message : String(e)))
-      .finally(() => setLoading(false));
-  }
+      .memoryPage({ tier, type, status, sort, q, limit: 500 }, signal)
+      .then((page) => {
+        if (signal.aborted) return;
+        setRows(page.rows);
+        setTypes(page.types);
+      })
+      .catch((e) => {
+        if (!signal.aborted) setError(e instanceof Error ? e.message : String(e));
+      })
+      .finally(() => {
+        if (!signal.aborted) setLoading(false);
+      });
+    return () => request.abort();
+  }, [tier, type, status, sort, q, refresh]);
 
-  // tier/status/sort/q go to the server; type is filtered client-side so the
-  // dropdown can be populated from whatever types actually exist.
-  useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tier, status, sort, q]);
-
-  const types = useMemo(
-    () => Array.from(new Set(rows.map((r) => r.type))).sort(),
-    [rows],
-  );
-  const shown = useMemo(
-    () => (type ? rows.filter((r) => r.type === type) : rows),
-    [rows, type],
-  );
+  // Keep a selected type visible even if an external edit removes its last note.
+  const typeOptions = type && !types.includes(type) ? [...types, type].sort() : types;
 
   return (
     <div className="view">
       <div className="view-head">
         <h1>Memories</h1>
-        <span className="sub">{shown.length} shown</span>
+        <span className="sub">{!loading && !error && `${rows.length} shown`}</span>
       </div>
 
       <div className="filters">
@@ -75,7 +75,7 @@ export function Memories() {
 
         <Select label="Type" value={type} onChange={setType}>
           <option value="">all</option>
-          {types.map((t) => (
+          {typeOptions.map((t) => (
             <option key={t} value={t}>
               {t}
             </option>
@@ -126,12 +126,12 @@ export function Memories() {
           <div style={{ textAlign: "right" }}>Imp.</div>
         </div>
 
-        {loading && rows.length === 0 ? (
+        {loading ? (
           <div className="empty">Loading…</div>
-        ) : shown.length === 0 ? (
+        ) : error ? null : rows.length === 0 ? (
           <div className="empty">No memories match these filters.</div>
         ) : (
-          shown.map((m) => (
+          rows.map((m) => (
             <div className="mrow" key={m.id} onClick={() => setOpenId(m.id)}>
               <div className="mcell-title">
                 <div className="t">{m.title}</div>
@@ -157,7 +157,7 @@ export function Memories() {
       </div>
 
       {openId && (
-        <MemoryDrawer id={openId} onClose={() => setOpenId(null)} onReinforced={load} />
+        <MemoryDrawer id={openId} onClose={() => setOpenId(null)} onReinforced={() => setRefresh((n) => n + 1)} />
       )}
     </div>
   );

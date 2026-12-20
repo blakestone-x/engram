@@ -169,10 +169,11 @@ function qs(params: Record<string, string | number | undefined>): string {
 export const api = {
   stats: () => request<Stats>("/api/stats"),
 
-  memories: (query: MemoryQuery = {}) =>
-    request<MemoryListItem[]>(
+  memoryPage: (query: MemoryQuery, signal: AbortSignal) =>
+    request<{ rows: MemoryListItem[]; types: string[] }>(
       "/api/memories" +
         qs({
+          include: "types",
           tier: query.tier,
           type: query.type,
           status: query.status,
@@ -180,6 +181,7 @@ export const api = {
           sort: query.sort,
           limit: query.limit,
         }),
+      { signal },
     ),
 
   memory: (id: string) => request<MemoryDetail>(`/api/memories/${encodeURIComponent(id)}`),

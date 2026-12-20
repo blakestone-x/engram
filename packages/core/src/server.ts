@@ -108,7 +108,8 @@ async function handleApi(
     const q = url.searchParams.get("q")?.toLowerCase();
     const sort = url.searchParams.get("sort") ?? "retention";
     const limit = Number(url.searchParams.get("limit") ?? "500");
-    let rows = listMemories(vault).map((m) => ({
+    const memories = listMemories(vault);
+    let rows = memories.map((m) => ({
       id: m.frontmatter.id,
       title: m.frontmatter.title,
       tier: m.frontmatter.tier,
@@ -130,7 +131,13 @@ async function handleApi(
       if (sort === "title") return a.title.localeCompare(b.title);
       return a.retention - b.retention; // default: most-decayed first
     });
-    return sendJson(res, 200, rows.slice(0, limit));
+    const page = rows.slice(0, limit);
+    if (url.searchParams.get("include") === "types") {
+      // Type choices describe the vault, not just the filtered/capped page.
+      const types = [...new Set(memories.map((m) => m.frontmatter.type))].sort();
+      return sendJson(res, 200, { rows: page, types });
+    }
+    return sendJson(res, 200, page);
   }
 
   // GET /api/memories/:id

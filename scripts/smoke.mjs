@@ -1386,6 +1386,45 @@ async function main() {
       await closeServer(server);
     }
     console.log("Panel HTML, built JavaScript, and 14-memory HTTP response passed");
+    const filterVault = join(temporaryRoot, "panel-type-filter");
+    cli(["init", filterVault]);
+    const filterInput = join(temporaryRoot, "panel-type-filter.jsonl");
+    const rareType = "rehearsal-only";
+    const rareTitle = "Z rehearsal note";
+    writeFileSync(filterInput, Array.from({ length: 501 }, (_, i) => JSON.stringify({
+      id: "rehearsal-filler-" + i, title: "A rehearsal note " + i, type: "note", tier: "working",
+    })).join("\n") + "\n");
+    cli(["import", filterInput, "--dir", filterVault, "--require-ids"]);
+    const filterServer = createServer(openVault(filterVault));
+    try {
+      const base = "http://127.0.0.1:" + await listen(filterServer) + "/api/memories?";
+      // The running panel must discover a custom type added from a separate process.
+      await get(base + "limit=1");
+      cli(["add", "--title", rareTitle, "--type", rareType, "--tier", "working", "--dir", filterVault]);
+      const before = snapshot(filterVault);
+      const row = z.object({ title: z.string(), type: z.string() });
+      const legacy = z.array(row).parse(await (await get(base + "sort=title&limit=500")).json());
+      assert.equal(legacy.length, 500);
+      assert.ok(legacy.every((entry) => entry.type !== rareType));
+      const page = z.object({ rows: z.array(row), types: z.array(z.string()) }).strict();
+      const defaultPage = page.parse(await (await get(base + "include=types&sort=title&limit=500")).json());
+      assert.deepEqual(defaultPage.rows, legacy);
+      assert.ok(defaultPage.types.includes(rareType));
+      const filters = "include=types&sort=title&limit=1&type=" + rareType;
+      const matching = page.parse(await (await get(base + filters + "&tier=working&status=active&q=rehearsal")).json());
+      assert.deepEqual(matching.rows, [{ title: rareTitle, type: rareType }]);
+      assert.deepEqual(matching.types, defaultPage.types);
+      for (const excludedBy of ["tier=episodic", "status=deprecated", "q=unknown rehearsal"]) {
+        const empty = page.parse(await (await get(base + filters + "&" + excludedBy)).json());
+        assert.deepEqual(empty.rows, []);
+        assert.deepEqual(empty.types, defaultPage.types);
+      }
+      assert.equal(snapshot(filterVault), before, "Panel type filtering modified vault files");
+    } finally {
+      await closeServer(filterServer);
+    }
+    console.log("Panel filters by the whole vault before its row limit, without modifying any notes");
+
     const decayVault = initVault(join(temporaryRoot, "panel-decay-preview"));
     const decayInput = join(temporaryRoot, "decay-import.jsonl");
     /** @param {string} id */
