@@ -24,7 +24,7 @@ export function Memories() {
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openRow, setOpenRow] = useState<Pick<MemoryListItem, "id" | "path"> | null>(null);
 
   const [tier, setTier] = useState<Tier | "">("");
   const [type, setType] = useState<string>("");
@@ -132,7 +132,7 @@ export function Memories() {
           <div className="empty">No memories match these filters.</div>
         ) : (
           rows.map((m) => (
-            <div className="mrow" key={m.id} onClick={() => setOpenId(m.id)}>
+            <div className="mrow" key={m.path} onClick={() => setOpenRow({ id: m.id, path: m.path })}>
               <div className="mcell-title">
                 <div className="t">{m.title}</div>
                 {m.summary && <div className="sum">{m.summary}</div>}
@@ -156,8 +156,9 @@ export function Memories() {
         )}
       </div>
 
-      {openId && (
-        <MemoryDrawer id={openId} onClose={() => setOpenId(null)} onReinforced={() => setRefresh((n) => n + 1)} />
+      {openRow && (
+        <MemoryDrawer key={JSON.stringify([openRow.id, openRow.path])} id={openRow.id} path={openRow.path} onClose={() => setOpenRow(null)}
+          onReinforced={() => setRefresh((n) => n + 1)} />
       )}
     </div>
   );

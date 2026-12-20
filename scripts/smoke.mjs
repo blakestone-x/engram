@@ -1366,18 +1366,44 @@ async function main() {
           { id, title });
       }
 
-      const panelNote = addMemory(openVault(panelVault), { title: "Panel rehearsal note", tier: "working" });
-      const panelCopy = join(panelVault, "working", "panel rehearsal copy.md");
-      cpSync(panelNote.absPath, panelCopy);
+      const panelNote = addMemory(openVault(panelVault), { title: "Panel rehearsal note", body: "Original panel body", tier: "working" });
+      const copyPath = "working/panel rehearsal copy.md";
+      const panelCopy = join(panelVault, copyPath);
+      const copy = readFileSync(panelNote.absPath, "utf8")
+        .replace("Panel rehearsal note", "Copied rehearsal note").replace("Original panel body", "Copied panel body");
+      writeFileSync(panelCopy, copy);
       const panelBefore = snapshot(panelVault);
-      const url = base + "api/memories/" + encodeURIComponent(panelNote.frontmatter.id) + "/reinforce";
-      const conflict = await fetch(url, { method: "POST", signal: AbortSignal.timeout(5_000) });
+      const url = base + "api/memories/" + encodeURIComponent(panelNote.frontmatter.id);
+      const bound = (/** @type {string} */ endpoint, /** @type {string} */ path) => endpoint + "?" + new URLSearchParams({ path });
+      const signal = AbortSignal.timeout(10_000);
+      assert.equal((await fetch(url, { signal })).status, 409);
+      for (const [relativePath, expected] of [[panelNote.path, "Original panel body"], [copyPath, "Copied panel body"]]) {
+        assert.ok(relativePath && expected);
+        const response = await get(bound(url, relativePath));
+        assert.deepEqual(z.object({ path: z.string(), body: z.string(), ambiguousId: z.literal(true) }).parse(await response.json()),
+          { path: relativePath, body: expected, ambiguousId: true });
+        assert.match(cli(["show", relativePath, "--dir", panelVault]), new RegExp(expected));
+        const blocked = await fetch(bound(url + "/reinforce", relativePath), { method: "POST", signal });
+        assert.equal(blocked.status, 409);
+      }
+      const conflict = await fetch(url + "/reinforce", { method: "POST", signal });
       assert.equal(conflict.status, 409);
       const body = z.object({ error: z.string() }).parse(await conflict.json());
       assert.match(body.error, /duplicate memory ID.*Nothing reinforced/);
       assert.equal(snapshot(panelVault), panelBefore);
+
+      const assertStale = async () => {
+        const before = snapshot(panelVault);
+        assert.equal((await fetch(bound(url, copyPath), { signal })).status, 409);
+        assert.equal((await fetch(bound(url + "/reinforce", copyPath), { method: "POST", signal })).status, 409);
+        assert.equal(snapshot(panelVault), before);
+      };
       rmSync(panelCopy);
-      const done = await fetch(url, { method: "POST", signal: AbortSignal.timeout(5_000) });
+      await assertStale();
+      writeFileSync(panelCopy, copy.replace(panelNote.frontmatter.id, "fictional-replacement-id"));
+      await assertStale();
+      assert.equal((await get(url)).status, 200);
+      const done = await fetch(bound(url + "/reinforce", panelNote.path), { method: "POST", signal });
       assert.equal(done.status, 200);
       const updated = z.object({ strength: z.number() }).parse(await done.json());
       assert.equal(updated.strength, 1);

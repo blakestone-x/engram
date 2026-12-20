@@ -56,6 +56,7 @@ export interface MemoryDetail {
   summary: string;
   body: string;
   path: string;
+  ambiguousId?: true;
   retention: number;
   links: ResolvedLink[];
 }
@@ -184,10 +185,11 @@ export const api = {
       { signal },
     ),
 
-  memory: (id: string) => request<MemoryDetail>(`/api/memories/${encodeURIComponent(id)}`),
+  memory: (id: string, path?: string) =>
+    request<MemoryDetail>(`/api/memories/${encodeURIComponent(id)}` + qs({ path })),
 
-  reinforce: (id: string) =>
-    request<MemoryDetail>(`/api/memories/${encodeURIComponent(id)}/reinforce`, { method: "POST" }),
+  reinforce: (id: string, path?: string) =>
+    request<MemoryDetail>(`/api/memories/${encodeURIComponent(id)}/reinforce` + qs({ path }), { method: "POST" }),
 
   search: (q: string, tier?: Tier | "", limit = 20) =>
     request<SearchHit[]>("/api/search" + qs({ q, tier, limit })),

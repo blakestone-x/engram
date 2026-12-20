@@ -170,7 +170,7 @@ export function Graph() {
         </div>
       )}
 
-      {openId && <MemoryDrawer id={openId} onClose={() => setOpenId(null)} />}
+      {openId && <MemoryDrawer key={openId} id={openId} onClose={() => setOpenId(null)} />}
     </div>
   );
 }

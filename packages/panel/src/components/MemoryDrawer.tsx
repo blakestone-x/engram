@@ -9,29 +9,26 @@ import { RetentionBar, StatusPill, TierChip, pct, retentionColor } from "./primi
 
 interface Props {
   id: string;
+  path?: string;
   onClose: () => void;
   /** Called after a successful reinforce so parent views can refresh. */
   onReinforced?: () => void;
 }
 
-export function MemoryDrawer({ id, onClose, onReinforced }: Props) {
+export function MemoryDrawer({ id, path, onClose, onReinforced }: Props) {
   const [mem, setMem] = useState<MemoryDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  function load() {
-    setError(null);
-    api
-      .memory(id)
-      .then(setMem)
-      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
-  }
-
   useEffect(() => {
+    let current = true;
     setMem(null);
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+    setError(null);
+    api.memory(id, path)
+      .then((result) => { if (current) setMem(result); })
+      .catch((e) => { if (current) setError(e instanceof Error ? e.message : String(e)); });
+    return () => { current = false; };
+  }, [id, path]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -42,10 +39,10 @@ export function MemoryDrawer({ id, onClose, onReinforced }: Props) {
   }, [onClose]);
 
   async function reinforce() {
-    if (busy) return;
+    if (busy || mem?.ambiguousId) return;
     setBusy(true);
     try {
-      const updated = await api.reinforce(id);
+      const updated = await api.reinforce(id, path);
       // Server returns frontmatter fields + retention; merge to keep body/links.
       setMem((prev) => (prev ? { ...prev, ...updated } : prev));
       onReinforced?.();
@@ -68,8 +65,9 @@ export function MemoryDrawer({ id, onClose, onReinforced }: Props) {
               ✕
             </button>
           </div>
-          <h2>{mem ? mem.title : "Loading…"}</h2>
+          <h2>{mem ? mem.title : error ? "Memory unavailable" : "Loading…"}</h2>
           <div className="drawer-id mono">{id}</div>
+          {path && <div className="drawer-id mono">{path}</div>}
         </header>
 
         <div className="drawer-body">
@@ -153,8 +151,11 @@ export function MemoryDrawer({ id, onClose, onReinforced }: Props) {
                 </div>
               )}
 
+              {mem.ambiguousId && (
+                <p className="banner-err">Duplicate ID. This copy is read-only. Run engram doctor to investigate.</p>
+              )}
               <div style={{ marginTop: 22 }}>
-                <button className="btn btn-red" onClick={reinforce} disabled={busy}>
+                <button className="btn btn-red" onClick={reinforce} disabled={busy || mem.ambiguousId}>
                   {busy ? "Reinforcing…" : "Reinforce"}
                 </button>
               </div>

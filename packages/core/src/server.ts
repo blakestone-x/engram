@@ -143,14 +143,26 @@ async function handleApi(
   // GET /api/memories/:id
   const memMatch = path.match(/^\/api\/memories\/([^/]+)$/);
   if (method === "GET" && memMatch) {
-    const memory = getMemory(vault, decodeURIComponent(memMatch[1] ?? ""));
-    if (!memory) return sendJson(res, 404, { error: "memory not found" });
+    const id = decodeURIComponent(memMatch[1] ?? "");
+    const expectedPath = url.searchParams.get("path");
     const all = listMemories(vault);
+    // A clicked row names a specific indexed path and the ID observed there.
+    // Never interpret the supplied path as a filesystem lookup.
+    const memory = expectedPath === null ? getMemory(vault, id) :
+      all.find((m) => m.path === expectedPath && m.frontmatter.id === id);
+    if (!memory) return expectedPath === null
+      ? sendJson(res, 404, { error: "memory not found" })
+      : sendJson(res, 409, { error: "This row no longer matches the vault. Refresh Memories and try again." });
+    const ambiguousId = all.filter((m) => m.frontmatter.id === memory.frontmatter.id).length > 1;
+    if (ambiguousId && expectedPath === null) {
+      return sendJson(res, 409, { error: "Duplicate memory ID. Open a specific row in Memories or run engram doctor." });
+    }
     const resolveLink = (to: string) => all.find((m) => m.frontmatter.id === to || m.path === to);
     return sendJson(res, 200, {
       ...memory.frontmatter,
       body: memory.body,
       path: memory.path,
+      ...(ambiguousId ? { ambiguousId: true } : {}),
       retention: retentionFor(memory.frontmatter, vault.config.decay),
       links: memory.frontmatter.links.map((l) => ({
         ...l,
@@ -162,7 +174,15 @@ async function handleApi(
   // POST /api/memories/:id/reinforce
   const reinforceMatch = path.match(/^\/api\/memories\/([^/]+)\/reinforce$/);
   if (method === "POST" && reinforceMatch) {
-    const [updated] = reinforce(vault, [decodeURIComponent(reinforceMatch[1] ?? "")], "panel");
+    const id = decodeURIComponent(reinforceMatch[1] ?? "");
+    const expectedPath = url.searchParams.get("path");
+    if (expectedPath !== null) {
+      const current = getMemory(vault, id);
+      if (current?.frontmatter.id !== id || current.path !== expectedPath) {
+        return sendJson(res, 409, { error: "This row no longer matches the vault. Refresh Memories and try again." });
+      }
+    }
+    const [updated] = reinforce(vault, [id], "panel");
     if (!updated) return sendJson(res, 404, { error: "memory not found" });
     return sendJson(res, 200, { ...updated.frontmatter, retention: retentionFor(updated.frontmatter, vault.config.decay) });
   }
