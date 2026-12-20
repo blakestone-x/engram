@@ -1445,6 +1445,30 @@ async function main() {
         assert.deepEqual(empty.rows, []);
         assert.deepEqual(empty.types, defaultPage.types);
       }
+      const pagedRow = z.object({ path: z.string(), title: z.string(), type: z.string() });
+      const paged = z.object({
+        rows: z.array(pagedRow), types: z.array(z.string()), total: z.number(), offset: z.number(),
+      }).strict();
+      const set = "include=page&sort=strength&limit=500&type=note&tier=working&status=active&q=rehearsal";
+      const first = paged.parse(await (await get(base + set)).json());
+      const last = paged.parse(await (await get(base + set + "&offset=500")).json());
+      assert.equal(first.total, 501);
+      assert.equal(first.offset, 0);
+      assert.equal(first.rows.length, 500);
+      assert.equal(last.total, 501);
+      assert.equal(last.offset, 500);
+      assert.equal(last.rows.length, 1);
+      const paths = [...first.rows, ...last.rows].map(({ path }) => path);
+      assert.equal(new Set(paths).size, 501);
+      assert.deepEqual(paths, paths.slice().sort(), "Exact path breaks equal strength ties across pages");
+      assert.deepEqual(last.types, defaultPage.types);
+      assert.deepEqual(paged.parse(await (await get(base + set + "&offset=9999")).json()), last);
+      const emptyPage = paged.parse(await (await get(base +
+        "include=page&type=none&offset=500")).json());
+      assert.deepEqual(emptyPage, { rows: [], types: defaultPage.types, total: 0, offset: 0 });
+      for (const bad of ["limit=0", "limit=501", "limit=1.5", "offset=-1", "offset=9007199254740992"]) {
+        assert.equal((await fetch(base + "include=page&" + bad, { signal: AbortSignal.timeout(5000) })).status, 400);
+      }
       assert.equal(snapshot(filterVault), before, "Panel type filtering modified vault files");
     } finally {
       await closeServer(filterServer);

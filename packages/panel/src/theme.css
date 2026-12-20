@@ -613,7 +613,8 @@ a {
 .btn:hover {
   background: var(--border);
 }
-.btn:disabled {
+.btn:disabled,
+.btn[aria-disabled="true"] {
   opacity: 0.45;
   cursor: not-allowed;
 }

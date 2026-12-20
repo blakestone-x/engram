@@ -15,12 +15,16 @@ import {
 import { RetentionBar, StatusPill, TierChip } from "../components/primitives";
 import { MemoryDrawer } from "../components/MemoryDrawer";
 
+const PAGE_SIZE = 500;
 const STATUSES: MemoryStatus[] = ["active", "consolidated", "deprecated", "disputed"];
 const SORTS: MemoryQuery["sort"][] = ["retention", "strength", "importance", "title"];
 
 export function Memories() {
   const [rows, setRows] = useState<MemoryListItem[]>([]);
   const [types, setTypes] = useState<string[]>([]);
+  const [offset, setOffset] = useState(0);
+  const [pageOffset, setPageOffset] = useState(0);
+  const [total, setTotal] = useState(0);
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -38,11 +42,13 @@ export function Memories() {
     setLoading(true);
     setError(null);
     api
-      .memoryPage({ tier, type, status, sort, q, limit: 500 }, signal)
+      .memoryPage({ tier, type, status, sort, q, limit: PAGE_SIZE, offset }, signal)
       .then((page) => {
         if (signal.aborted) return;
         setRows(page.rows);
         setTypes(page.types);
+        setPageOffset(page.offset);
+        setTotal(page.total);
       })
       .catch((e) => {
         if (!signal.aborted) setError(e instanceof Error ? e.message : String(e));
@@ -51,20 +57,29 @@ export function Memories() {
         if (!signal.aborted) setLoading(false);
       });
     return () => request.abort();
-  }, [tier, type, status, sort, q, refresh]);
+  }, [tier, type, status, sort, q, offset, refresh]);
 
   // Keep a selected type visible even if an external edit removes its last note.
   const typeOptions = type && !types.includes(type) ? [...types, type].sort() : types;
+  const changeFilter = (action: () => void) => {
+    setOffset(0);
+    action();
+  };
+  const range = total === 0 ? "0 matches"
+    : `${pageOffset + 1}–${pageOffset + rows.length} of ${total} ${total === 1 ? "match" : "matches"}`;
+  const canStep = !loading && error === null;
+  const canGoBack = canStep && pageOffset > 0;
+  const canGoNext = canStep && pageOffset + rows.length < total;
 
   return (
     <div className="view">
       <div className="view-head">
         <h1>Memories</h1>
-        <span className="sub">{!loading && !error && `${rows.length} shown`}</span>
+        <span className="sub" role="status">{!loading && !error && range}</span>
       </div>
 
       <div className="filters">
-        <Select label="Tier" value={tier} onChange={(v) => setTier(v as Tier | "")}>
+        <Select label="Tier" value={tier} onChange={(v) => changeFilter(() => setTier(v as Tier | ""))}>
           <option value="">all</option>
           {TIERS.map((t) => (
             <option key={t} value={t}>
@@ -73,7 +88,7 @@ export function Memories() {
           ))}
         </Select>
 
-        <Select label="Type" value={type} onChange={setType}>
+        <Select label="Type" value={type} onChange={(v) => changeFilter(() => setType(v))}>
           <option value="">all</option>
           {typeOptions.map((t) => (
             <option key={t} value={t}>
@@ -85,7 +100,7 @@ export function Memories() {
         <Select
           label="Status"
           value={status}
-          onChange={(v) => setStatus(v as MemoryStatus | "")}
+          onChange={(v) => changeFilter(() => setStatus(v as MemoryStatus | ""))}
         >
           <option value="">all</option>
           {STATUSES.map((s) => (
@@ -98,7 +113,7 @@ export function Memories() {
         <Select
           label="Sort"
           value={sort}
-          onChange={(v) => setSort(v as NonNullable<MemoryQuery["sort"]>)}
+          onChange={(v) => changeFilter(() => setSort(v as NonNullable<MemoryQuery["sort"]>))}
         >
           {SORTS.map((s) => (
             <option key={s} value={s}>
@@ -111,11 +126,19 @@ export function Memories() {
         <input
           placeholder="filter title / summary"
           value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => changeFilter(() => setQ(e.target.value))}
         />
       </div>
 
       {error && <div className="banner-err">{error}</div>}
+
+      <nav className="filters" aria-label="Memory pages">
+        {/* Keep keyboard focus while a request loads or reaches an endpoint. */}
+        <button type="button" className="btn btn-ghost" aria-disabled={!canGoBack}
+          onClick={() => { if (canGoBack) setOffset(Math.max(0, pageOffset - PAGE_SIZE)); }}>Previous page</button>
+        <button type="button" className="btn btn-ghost" aria-disabled={!canGoNext}
+          onClick={() => { if (canGoNext) setOffset(pageOffset + PAGE_SIZE); }}>Next page</button>
+      </nav>
 
       <div className="mtable">
         <div className="mrow head">

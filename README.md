@@ -70,7 +70,7 @@ Use `--tier` with `add`, `search`, `recall`, or `context`: `working` (the defaul
 
 Use the same exact `--type` label across these commands. For example, `engram recall "checkout" --tier semantic --type decision --limit 1` returns the best matching semantic decision. Both filters apply before ranking and optional reinforcement. Use `engram context "checkout" --tier semantic --type decision` to pack only those decisions into a prompt.
 
-In the panel’s **Memories** view, Type lists the labels in the vault, including custom types. Type, Tier, Status, and the title/summary filter combine before the 500-row display limit.
+In the panel’s **Memories** view, Type lists the labels in the vault, including custom types. Type, Tier, Status, and the title/summary filter combine before paging. Use **Previous page** and **Next page** to browse up to 500 rows at a time; the heading shows the range and exact match count from that request. Changing filters or sorting starts at the first page. Each page reads the current vault rather than a frozen snapshot, so edits or shifting retention order between requests can move rows.
 
 If two notes share an ID, select each row in **Memories** to inspect its
 own relative path and contents. Reinforcement is unavailable for those

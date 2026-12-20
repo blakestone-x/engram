@@ -138,6 +138,7 @@ export interface MemoryQuery {
   q?: string;
   sort?: "retention" | "strength" | "importance" | "title";
   limit?: number;
+  offset?: number;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -171,16 +172,17 @@ export const api = {
   stats: () => request<Stats>("/api/stats"),
 
   memoryPage: (query: MemoryQuery, signal: AbortSignal) =>
-    request<{ rows: MemoryListItem[]; types: string[] }>(
+    request<{ rows: MemoryListItem[]; types: string[]; total: number; offset: number }>(
       "/api/memories" +
         qs({
-          include: "types",
+          include: "page",
           tier: query.tier,
           type: query.type,
           status: query.status,
           q: query.q,
           sort: query.sort,
           limit: query.limit,
+          offset: query.offset,
         }),
       { signal },
     ),

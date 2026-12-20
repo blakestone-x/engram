@@ -108,7 +108,16 @@ async function handleApi(
     const status = url.searchParams.get("status");
     const q = url.searchParams.get("q")?.toLowerCase();
     const sort = url.searchParams.get("sort") ?? "retention";
-    const limit = Number(url.searchParams.get("limit") ?? "500");
+    const include = url.searchParams.get("include");
+    const limitParam = url.searchParams.get("limit") ?? "500";
+    const offsetParam = url.searchParams.get("offset") ?? "0";
+    const limit = Number(limitParam);
+    const offset = Number(offsetParam);
+    if (include === "page" && (
+      !/^[1-9]\d*$/.test(limitParam) || limit > 500 ||
+      !/^\d+$/.test(offsetParam) || !Number.isSafeInteger(offset)
+    )) return sendJson(res, 400, { error: "Use a page limit of 1 through 500 and a non-negative safe integer offset." });
+    const now = include === "page" ? new Date() : undefined;
     const memories = listMemories(vault);
     let rows = memories.map((m) => ({
       id: m.frontmatter.id,
@@ -120,20 +129,29 @@ async function handleApi(
       strength: m.frontmatter.strength,
       summary: m.frontmatter.summary,
       path: m.path,
-      retention: retentionFor(m.frontmatter, vault.config.decay),
+      retention: retentionFor(m.frontmatter, vault.config.decay, now),
     }));
     if (tier) rows = rows.filter((r) => r.tier === tier);
     if (type) rows = rows.filter((r) => r.type === type);
     if (status) rows = rows.filter((r) => r.status === status);
     if (q) rows = rows.filter((r) => `${r.title} ${r.summary}`.toLowerCase().includes(q));
     rows.sort((a, b) => {
-      if (sort === "strength") return b.strength - a.strength;
-      if (sort === "importance") return b.importance - a.importance;
-      if (sort === "title") return a.title.localeCompare(b.title);
-      return a.retention - b.retention; // default: most-decayed first
+      const order = sort === "strength" ? b.strength - a.strength
+        : sort === "importance" ? b.importance - a.importance
+        : sort === "title" ? a.title.localeCompare(b.title)
+        : a.retention - b.retention; // default: most-decayed first
+      if (order || include !== "page") return order;
+      return a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
     });
+    if (include === "page") {
+      const total = rows.length;
+      // The vault is live; edits can remove the original page between requests.
+      const start = offset < total ? offset : Math.floor(Math.max(0, total - 1) / limit) * limit;
+      const types = [...new Set(memories.map((m) => m.frontmatter.type))].sort();
+      return sendJson(res, 200, { rows: rows.slice(start, start + limit), types, total, offset: start });
+    }
     const page = rows.slice(0, limit);
-    if (url.searchParams.get("include") === "types") {
+    if (include === "types") {
       // Type choices describe the vault, not just the filtered/capped page.
       const types = [...new Set(memories.map((m) => m.frontmatter.type))].sort();
       return sendJson(res, 200, { rows: page, types });
