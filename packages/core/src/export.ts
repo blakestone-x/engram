@@ -14,7 +14,7 @@ import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { quotePath } from "./doctor.js";
 import { asId, coerceFrontmatter } from "./frontmatter.js";
-import { hasInvalidUtf8Source, hasTemporaryId } from "./store.js";
+import { hasInvalidUtf8Source, hasTemporaryId, hasUnsafeNumericSourceId } from "./store.js";
 import { getMemory, listMemories, slugify, writeMemory } from "./vault.js";
 import type { Memory, Vault } from "./types.js";
 
@@ -64,6 +64,12 @@ export function exportJsonl(vault: Vault): string {
       throw new SyntaxError(
         `Cannot export: memory in ${quotePath(path)} is not valid UTF-8. ` +
           "Repair the source note with the correct encoding before retrying.",
+      );
+    }
+    if (hasUnsafeNumericSourceId(memory)) {
+      throw new SyntaxError(
+        `Cannot export: memory ID in ${quotePath(path)} was read as a number outside the safe-integer range or as a non-integer. ` +
+          "Check the original ID and quote it as a string in frontmatter before retrying.",
       );
     }
     if (hasTemporaryId(memory)) {

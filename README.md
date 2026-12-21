@@ -251,6 +251,10 @@ to the same note and duplicate it on import. Add a stable, unique `id` to the
 source note and check links before exporting again.
 For hand-edited notes, quote IDs that look like dates or numbers
 (for example, `id: "2026-10-03"`) so YAML reads them as strings.
+Export stops if YAML reads a currently stored ID as a number that is not a
+safe integer. Check the original digits in the indicated file before quoting
+the ID as text. Engram cannot recover digits from a file already rewritten
+with a rounded ID. Safe integer IDs and explicit quoted strings are accepted.
 
 Export also stops if a note's ID contains characters that import cannot use
 in a filename. The error identifies the source note by vault-relative path;

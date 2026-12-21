@@ -778,6 +778,45 @@ async function main() {
     for (const id of exactNumericIds) assert.ok(ids.includes(id));
     console.log("CLI rejects unsafe numeric IDs before any writes and preserves quoted large IDs");
 
+    const yamlIdSource = initVault(join(temporaryRoot, "numeric-yaml-source")).root;
+    const yamlIdDest = initVault(join(temporaryRoot, "numeric-yaml-dest")).root;
+    const idNote = join(yamlIdSource, "semantic", "rehearsal.md");
+    const originalId = "9007199254740993";
+    addMemory(openVault(yamlIdSource), { id: "working-neighbor", title: "Neighbor", tier: "working" });
+    const unsafeMarkdown = [
+      "---", `id: ${originalId}`, "title: Rehearsal", "tier: semantic", "---", "Fictional source bytes.",
+    ].join("\n");
+    writeFileSync(idNote, unsafeMarkdown);
+    assert.equal(reading.parse(decode(cli(["show", "semantic/rehearsal.md", "--dir", yamlIdSource, "--json"]))).body,
+      "Fictional source bytes.", "Tolerant ordinary read must still work");
+    const yamlBefore = snapshot(yamlIdSource);
+    const correctedBundle = join(temporaryRoot, "corrected-id.jsonl");
+    for (const flags of [[], ["--out", backup], ["--out", correctedBundle]]) {
+      const rejected = spawnSync(process.execPath, [CLI, "export", "--dir", yamlIdSource, ...flags], {
+        encoding: "utf8", timeout: 15_000, windowsHide: true,
+      });
+      assert.equal(rejected.status, 1);
+      assert.equal(rejected.stdout, "");
+      assert.match(rejected.stderr, /"semantic\/rehearsal\.md".*safe-integer.*quote/);
+      for (const withheld of [originalId, "9007199254740992", yamlIdSource, "Fictional source bytes."]) {
+        assert.ok(!rejected.stderr.includes(withheld));
+      }
+    }
+    assert.equal(existsSync(correctedBundle), false);
+    assert.equal(readFileSync(backup, "utf8"), goodBundle);
+    assert.equal(snapshot(yamlIdSource), yamlBefore);
+
+    writeFileSync(idNote, unsafeMarkdown.replace(originalId, JSON.stringify(originalId)));
+    writeFileSync(join(yamlIdSource, "semantic", "safe-number.md"), unsafeMarkdown.replace(originalId, "9007199254740991"));
+    cli(["export", "--dir", yamlIdSource, "--out", correctedBundle]);
+    assert.deepEqual(countImport.parse(decode(cli([
+      "import", correctedBundle, "--dir", yamlIdDest, "--require-ids", "--json",
+    ]))), { imported: 3, skipped: 0 });
+    for (const id of [originalId, "9007199254740991"]) {
+      assert.equal(reading.parse(decode(cli(["show", id, "--dir", yamlIdDest, "--json"]))).frontmatter.id, id);
+    }
+    console.log("Export refuses unsafe numeric YAML source IDs without affecting readback or the previous bundle");
+
     const encodingVault = initVault(join(temporaryRoot, "import-encoding")).root;
     const encodingBefore = snapshot(encodingVault);
     const badBytes = Buffer.concat([

@@ -155,6 +155,7 @@ export function parseFrontmatterWithIdProvenance(raw: string, fallbackTitle: str
     frontmatter: coerceFrontmatter(data, fallbackTitle),
     body: parsed.content.replace(/^\n+/, "").trimEnd(),
     hasExplicitId: asId(data.id) !== null,
+    hasUnsafeNumericId: typeof data.id === "number" && !Number.isSafeInteger(data.id),
   };
 }
 

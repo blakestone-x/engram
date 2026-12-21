@@ -261,6 +261,29 @@ describe("portable export / import", () => {
     }
   });
 
+  it("blocks unsafe numeric YAML source IDs but keeps exact quoted and safe IDs", () => {
+    const src = makeTempVault();
+    const path = join(src.root, "working", "draft.md");
+    for (const id of ["9007199254740993", "-9007199254740993", "1.25", ".inf"]) {
+      const source = `---\nid: ${id}\ntier: working\n---\nFictional draft.\n`;
+      writeFileSync(path, source);
+      invalidateStore(src.root);
+      expect(getMemory(src, "working/draft.md")?.body).toBe("Fictional draft.");
+      expect(() => exportJsonl(src)).toThrow(/"working\/draft\.md".*safe-integer/);
+      expect(readFileSync(path, "utf8")).toBe(source);
+    }
+    for (const [field, expected] of [
+      ["9007199254740991", "9007199254740991"],
+      ["-9007199254740991", "-9007199254740991"],
+      ['"9007199254740993"', "9007199254740993"],
+      ['"1.25"', "1.25"],
+    ]) {
+      writeFileSync(path, `---\nid: ${field}\ntier: working\n---\nFictional draft.\n`);
+      invalidateStore(src.root);
+      expect(JSON.parse(exportJsonl(src)).id).toBe(expected);
+    }
+  });
+
   it("rejects a path-looking ID rather than rewriting it or exporting an unimportable note", () => {
     const src = makeTempVault();
     const dest = makeTempVault();

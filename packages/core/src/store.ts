@@ -45,6 +45,8 @@ interface StoreEntry {
 const cache = new Map<string, StoreEntry>();
 // Keep read-time ID provenance out of public Memory objects and JSON.
 const temporaryIds = new WeakSet<Memory>();
+// YAML numbers can already be rounded when the ID is coerced to a string.
+const unsafeNumericIds = new WeakSet<Memory>();
 // Normal reads stay tolerant, but portable export must not silently replace invalid bytes.
 const invalidUtf8Sources = new WeakSet<Memory>();
 
@@ -54,6 +56,10 @@ export function hasInvalidUtf8Source(memory: Memory): boolean {
 
 export function hasTemporaryId(memory: Memory): boolean {
   return temporaryIds.has(memory);
+}
+
+export function hasUnsafeNumericSourceId(memory: Memory): boolean {
+  return unsafeNumericIds.has(memory);
 }
 
 function toPosix(p: string): string {
@@ -86,9 +92,10 @@ function walkMarkdown(dir: string, onFailure?: ScanFailure): string[] {
 export function readMemoryFile(root: string, absPath: string): Memory {
   const bytes = readFileSync(absPath);
   const raw = bytes.toString("utf8"); // Preserve BOM and normal tolerant read semantics.
-  const { frontmatter, body, hasExplicitId } = parseFrontmatterWithIdProvenance(raw, basename(absPath, ".md"));
+  const { frontmatter, body, hasExplicitId, hasUnsafeNumericId } = parseFrontmatterWithIdProvenance(raw, basename(absPath, ".md"));
   const memory = { frontmatter, body, absPath, path: toPosix(relative(root, absPath)) };
   if (!hasExplicitId) temporaryIds.add(memory);
+  if (hasUnsafeNumericId) unsafeNumericIds.add(memory);
   if (!isUtf8(bytes)) invalidUtf8Sources.add(memory);
   return memory;
 }
@@ -177,6 +184,7 @@ export function storeGet(root: string, idOrPath: string): Memory | null {
 /** Update the cache after a memory file has been written to disk. */
 export function putMemory(root: string, memory: Memory): void {
   temporaryIds.delete(memory); // The ID is now written in frontmatter.
+  unsafeNumericIds.delete(memory); // Canonical writer records the ID as a string.
   invalidUtf8Sources.delete(memory); // writeMemory persisted fresh UTF-8 bytes.
   const entry = cache.get(root);
   if (!entry || !entry.loaded) return; // next load will pick it up
