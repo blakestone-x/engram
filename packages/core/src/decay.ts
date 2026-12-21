@@ -18,6 +18,7 @@
 import { elapsedDays } from "./dates.js";
 import { listMemories, writeMemory, appendRun } from "./vault.js";
 import { today } from "./dates.js";
+import { hasInvalidUtf8Source } from "./store.js";
 import type {
   DecayConfig,
   DecayRunSummary,
@@ -116,6 +117,12 @@ export class StaleDecayPreviewError extends Error {
   }
 }
 
+export class InvalidDecaySourceError extends Error {
+  constructor() {
+    super("Cannot apply decay: a selected note is not valid UTF-8. Repair the source encoding before retrying. Nothing deprecated.");
+  }
+}
+
 /**
  * Run a decay pass. Dry-run by default (reports only). With `apply`, forgettable
  * memories are set to `deprecated`, rewritten, and logged.
@@ -138,6 +145,11 @@ export function runDecay(
             const target = expected.get(row.path);
             return !target || target.id !== row.id || target.title !== row.title || target.tier !== row.tier;
           })) throw new StaleDecayPreviewError();
+    }
+    // The report may read damaged text tolerantly. Applying would rewrite the
+    // body, so refuse the whole candidate set before touching the first file.
+    if (candidates.some(({ memory }) => hasInvalidUtf8Source(memory))) {
+      throw new InvalidDecaySourceError();
     }
     for (const { memory } of candidates) {
       memory.frontmatter.status = "deprecated";

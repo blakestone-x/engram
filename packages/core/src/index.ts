@@ -55,6 +55,7 @@ export {
   isExpired,
   daysUntilDeprecate,
   decayReport,
+  InvalidDecaySourceError,
   runDecay,
 } from "./decay.js";
 

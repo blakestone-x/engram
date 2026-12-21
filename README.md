@@ -196,6 +196,11 @@ Consolidation refuses a preview or apply if a selected source shares its ID
 with another file in the vault. Run `engram doctor` to find the copies.
 Duplicates outside the selected clusters do not block the run.
 
+Decay reports remain read-only. Apply refuses the entire pass before writing
+notes or the run log if any selected source is not valid UTF-8. Repair the
+source encoding and review again. Damaged notes outside the selected set
+do not block the pass.
+
 The web panel checks that Decay's planned targets still match the last
 preview by ID, path, title, and tier. If they change, run a new dry run before
 applying. This checks the target list, not every part of each note, and does

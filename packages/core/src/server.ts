@@ -9,7 +9,7 @@ import { createServer as createHttpServer, type IncomingMessage, type ServerResp
 import { extname, join, normalize } from "node:path";
 import { z } from "zod";
 import { AmbiguousConsolidationError, runConsolidation, StaleConsolidationPreviewError } from "./consolidate.js";
-import { decayReport, retentionFor, runDecay, StaleDecayPreviewError } from "./decay.js";
+import { decayReport, InvalidDecaySourceError, retentionFor, runDecay, StaleDecayPreviewError } from "./decay.js";
 import { buildGraph } from "./graph.js";
 import { recall } from "./recall.js";
 import { buildIndex, search } from "./search.js";
@@ -90,7 +90,7 @@ export function createServer(vault: Vault, options: ServerOptions = {}) {
       sendJson(res, 404, { error: "not found" });
     } catch (err) {
       const status = err instanceof AmbiguousReinforceError || err instanceof InvalidReinforcementSourceError ||
-        err instanceof AmbiguousConsolidationError || err instanceof StaleDecayPreviewError ||
+        err instanceof AmbiguousConsolidationError || err instanceof InvalidDecaySourceError || err instanceof StaleDecayPreviewError ||
         err instanceof StaleConsolidationPreviewError ? 409 : 500;
       sendJson(res, status, { error: err instanceof Error ? err.message : String(err) });
     }

@@ -19,6 +19,7 @@ import {
   AmbiguousAddError,
   AmbiguousConsolidationError,
   AmbiguousReinforceError,
+  InvalidDecaySourceError,
   InvalidReinforcementSourceError,
   buildIndex,
   buildVectors,
@@ -441,7 +442,13 @@ program
   .option("-d, --dir <dir>", "vault directory")
   .action((opts) => {
     const vault = resolveVault(opts.dir);
-    const summary = runDecay(vault, { apply: Boolean(opts.apply) });
+    let summary;
+    try {
+      summary = runDecay(vault, { apply: Boolean(opts.apply) });
+    } catch (error) {
+      if (!(error instanceof InvalidDecaySourceError)) throw error;
+      return program.error(error.message);
+    }
     if (opts.json) return console.log(JSON.stringify(summary, null, 2));
     console.log(
       `Evaluated ${pc.bold(String(summary.evaluated))} · forgettable ${pc.red(String(summary.forgettable))} · ` +
