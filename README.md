@@ -302,7 +302,16 @@ not change. Filesystem limits on the full vault path still apply.
 Both modes check the full bundle before writing: invalid JSON, non-object
 rows, non-string bodies, or invalid filename characters in IDs stop the
 import with a line number. Blank lines
-are ignored. This check does not guarantee disk writes will succeed.
+are ignored. On apply, Engram stages the complete import before publishing
+any Markdown files. An ordinary staging failure publishes zero notes; a
+failure during final publication may leave a partial import. The error gives
+the number published without printing note data. If the bundle generates
+IDs, check the destination before retrying a partial import so you don't
+create duplicates. Temporary staging files are ignored by vault reads.
+Publication is not a batch transaction. Other processes can still change the
+vault between checks and writes, and a crash can interrupt publication or
+leave hidden staging files. The search index is a separate, rebuildable
+result of the saved notes.
 
 Optional hybrid search is available through `engram search --hybrid` after configuring and building embeddings with `engram vectors`. It fuses lexical and vector ranks. CLI/MCP recall and context use the lexical retention blend. Embedding calls send memory text and queries to the configured provider; the default configuration has no provider.
 

@@ -23,7 +23,7 @@
     "typecheck": "tsc -b packages/core packages/cli packages/mcp && npm run lint --workspace @engram/panel && npm run typecheck:smoke",
     "clean": "rimraf packages/*/dist packages/*/tsconfig.tsbuildinfo",
     "typecheck:smoke": "tsc --allowJs --checkJs --noEmit --strict --noUncheckedIndexedAccess --noUnusedLocals --target ES2022 --module NodeNext --moduleResolution NodeNext --types node --skipLibCheck scripts/smoke.mjs",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs && node --test scripts/test-import-publication.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.19.20",

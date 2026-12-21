@@ -9,13 +9,15 @@
  * plus `body`.
  */
 
-import { createHash } from "node:crypto";
-import { lstatSync } from "node:fs";
-import { join } from "node:path";
+import { createHash, randomBytes } from "node:crypto";
+import { closeSync, lstatSync, mkdirSync, openSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { quotePath } from "./doctor.js";
-import { asId, coerceFrontmatter } from "./frontmatter.js";
-import { hasInvalidUtf8Source, hasTemporaryId, hasUnsafeNumericSourceId } from "./store.js";
-import { getMemory, listMemories, slugify, writeMemory } from "./vault.js";
+import { asId, coerceFrontmatter, serialize } from "./frontmatter.js";
+import {
+  hasInvalidUtf8Source, hasTemporaryId, hasUnsafeNumericSourceId, putMemory, refreshStore,
+} from "./store.js";
+import { getMemory, listMemories, slugify } from "./vault.js";
 import type { Memory, Vault } from "./types.js";
 
 /** Imports use IDs as a component of filenames on all supported platforms. */
@@ -31,8 +33,7 @@ function hasInvalidUnicode(value: unknown): boolean {
   return false;
 }
 
-// Leave room within a 255-byte filename for .md, a numeric collision suffix
-// (up to 17 bytes), and writeMemory's 13-byte temporary suffix.
+// Keep the existing portable stem budget and room for collision suffixes.
 const IMPORT_STEM_BYTES = 222;
 
 function importStem(title: string, id: string): string {
@@ -126,6 +127,88 @@ export interface ImportCounts extends ImportResult {
   suffixedPaths: number;
 }
 
+/** A failed apply stops without hiding the known publication count. */
+export class ImportWriteError extends Error {
+  constructor(
+    readonly phase: "stage" | "publish",
+    readonly published: number,
+    readonly planned: number,
+    generatedIds: number,
+    cleanupFailed: boolean,
+  ) {
+    const count = `${published} of ${planned} planned notes published.`;
+    const next = phase === "stage"
+      ? "Check vault storage and retry."
+      : published && generatedIds
+        ? "This bundle can generate IDs. Inspect the saved notes before retrying to avoid duplicates."
+        : "Check the destination and vault storage before retrying.";
+    super(`Import ${phase} failed: ${count} ${next}` +
+      (cleanupFailed ? " Some temporary files could not be removed." : ""));
+  }
+}
+
+const pathKey = (path: string) => path.normalize().toLowerCase();
+
+function publishImport(vault: Vault, pending: ReadonlyMap<string, Memory>, generatedIds: number): void {
+  if (!pending.size) return;
+  const staged: { memory: Memory; temp: string; published: boolean }[] = [];
+  let phase: "stage" | "publish" = "stage";
+  let published = 0;
+  let failed = false;
+  let cleanupFailed = false;
+  try {
+    for (const memory of pending.values()) {
+      const directory = dirname(memory.absPath);
+      mkdirSync(directory, { recursive: true });
+      // Hidden and not Markdown; scanner ignores it even before cleanup.
+      // Exclusive creation proves ownership before tracking it for deletion.
+      const temp = join(directory, `.engram-import-${randomBytes(8).toString("hex")}.tmp`);
+      const fd = openSync(temp, "wx");
+      staged.push({ memory, temp, published: false });
+      try {
+        writeFileSync(fd, serialize(memory), "utf8");
+      } finally {
+        closeSync(fd);
+      }
+    }
+    phase = "publish";
+    // Catch changes since the planned listing before publishing the first
+    // note. Compare IDs and portable paths without widening the write scope.
+    refreshStore(vault.root);
+    const existing = new Set(listMemories(vault).map(memory => pathKey(memory.path)));
+    for (const { memory } of staged) {
+      if (getMemory(vault, memory.frontmatter.id) || existing.has(pathKey(memory.path)) ||
+          lstatSync(memory.absPath, { throwIfNoEntry: false })) {
+        throw new Error("Import destination changed while staging");
+      }
+    }
+    for (const entry of staged) {
+      const { memory, temp } = entry;
+      // Check right before rename for newly arrived exact entries too.
+      // This is not an exclusive lock against independent writers.
+      if (lstatSync(memory.absPath, { throwIfNoEntry: false })) {
+        throw new Error("Import destination changed before publication");
+      }
+      renameSync(temp, memory.absPath);
+      entry.published = true;
+      published++;
+      putMemory(vault.root, memory);
+    }
+  } catch {
+    failed = true;
+  } finally {
+    for (const entry of staged) {
+      if (entry.published) continue;
+      try {
+        unlinkSync(entry.temp);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") cleanupFailed = true;
+      }
+    }
+  }
+  if (failed) throw new ImportWriteError(phase, published, pending.size, generatedIds, cleanupFailed);
+}
+
 interface ImportOptions {
   dryRun?: boolean;
   requireIds?: boolean;
@@ -142,7 +225,6 @@ export function importJsonl(
   vault: Vault, jsonl: string, options: ImportOptions & { withCounts?: boolean } = {},
 ): ImportResult | ImportCounts {
   const pending = new Map<string, Memory>();
-  const pathKey = (path: string) => path.normalize().toLowerCase();
   const reserved = new Set(listMemories(vault).map(memory => pathKey(memory.path)));
   const sourceIds = new Set<string>();
   let skippedExisting = 0;
@@ -209,9 +291,7 @@ export function importJsonl(
     reserved.add(pathKey(rel));
     pending.set(frontmatter.id, { frontmatter, body, path: rel, absPath: join(vault.root, rel) });
   }
-  if (!options.dryRun) {
-    for (const memory of pending.values()) checkImportPath(() => writeMemory(vault, memory));
-  }
+  if (!options.dryRun) publishImport(vault, pending, generatedIds);
   const result = { imported: pending.size, skipped: skippedExisting + skippedRepeated };
   if (!options.withCounts) return result;
   return { ...result, skippedExisting, skippedRepeated, generatedIds, suffixedPaths };

@@ -31,6 +31,7 @@ import {
   getMemory,
   getProvider,
   importJsonl,
+  ImportWriteError,
   initVault,
   listMemories,
   loadConfig,
@@ -631,7 +632,7 @@ program
     try {
       result = importJsonl(vault, jsonl, { dryRun, requireIds: Boolean(opts.requireIds), withCounts: true });
     } catch (error) {
-      if (!(error instanceof SyntaxError)) throw error;
+      if (!(error instanceof SyntaxError || error instanceof ImportWriteError)) throw error;
       return program.error(error.message);
     }
     if (!dryRun) buildIndex(vault);
