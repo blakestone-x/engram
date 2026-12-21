@@ -3,7 +3,7 @@
  * title, tier chip, type, strength, importance, and the signature retention
  * bar. Clicking a row opens the shared detail drawer.
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   api,
   type MemoryListItem,
@@ -29,6 +29,14 @@ export function Memories() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [openRow, setOpenRow] = useState<Pick<MemoryListItem, "id" | "path"> | null>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const closeMemory = useCallback(() => {
+    setOpenRow(null);
+    // Pagination, filtering or reinforcement can remove the initiating row.
+    (opener.current?.isConnected ? opener.current : heading.current)?.focus();
+    opener.current = null;
+  }, []);
 
   const [tier, setTier] = useState<Tier | "">("");
   const [type, setType] = useState<string>("");
@@ -72,9 +80,9 @@ export function Memories() {
   const canGoNext = canStep && pageOffset + rows.length < total;
 
   return (
-    <div className="view">
+    <div className="view memories-view">
       <div className="view-head">
-        <h1>Memories</h1>
+        <h1 tabIndex={-1} ref={heading}>Memories</h1>
         <span className="sub" role="status">{!loading && !error && range}</span>
       </div>
 
@@ -155,33 +163,39 @@ export function Memories() {
           <div className="empty">No memories match these filters.</div>
         ) : (
           rows.map((m) => (
-            <div className="mrow" key={m.path} onClick={() => setOpenRow({ id: m.id, path: m.path })}>
+            <div className="mrow" key={m.path}
+              onClick={(e) => e.currentTarget.querySelector<HTMLButtonElement>(".memory-title")?.click()}>
               <div className="mcell-title">
-                <div className="t">{m.title}</div>
+                <button type="button" className="t memory-title" aria-haspopup="dialog"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    opener.current = e.currentTarget;
+                    setOpenRow({ id: m.id, path: m.path });
+                  }}>{m.title}</button>
                 {m.summary && <div className="sum">{m.summary}</div>}
                 <div className="bar-wrap">
                   <RetentionBar retention={m.retention} />
                 </div>
               </div>
-              <div>
+              <div className="mcell-tier">
                 <TierChip tier={m.tier} />
               </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                <span className="muted mono" style={{ fontSize: 11 }}>
+              <div className="mcell-type">
+                <span className="muted mono">
                   {m.type}
                 </span>
                 <StatusPill status={m.status} />
               </div>
-              <div className="num">×{m.strength}</div>
-              <div className="num">{m.importance}</div>
+              <div className="num mcell-strength"><span className="mrow-label">Strength </span><span>×{m.strength}</span></div>
+              <div className="num mcell-importance"><span className="mrow-label">Importance </span><span>{m.importance}</span></div>
             </div>
           ))
         )}
       </div>
 
       {openRow && (
-        <MemoryDrawer key={JSON.stringify([openRow.id, openRow.path])} id={openRow.id} path={openRow.path} onClose={() => setOpenRow(null)}
-          onReinforced={() => setRefresh((n) => n + 1)} />
+        <MemoryDrawer key={JSON.stringify([openRow.id, openRow.path])} id={openRow.id} path={openRow.path} onClose={closeMemory}
+          focusCloseOnOpen onReinforced={() => setRefresh((n) => n + 1)} />
       )}
     </div>
   );

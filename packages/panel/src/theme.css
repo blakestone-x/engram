@@ -401,6 +401,31 @@ a {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.memory-title {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+}
+.memory-title:focus-visible {
+  outline: 2px solid var(--tier-working);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.mcell-type {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+}
+.mrow-label {
+  display: none;
+}
 .mcell-title .bar-wrap {
   margin-top: 7px;
 }
@@ -420,6 +445,80 @@ a {
 }
 .muted {
   color: var(--text-mute);
+}
+
+/* The normal rail and table columns need more room than a phone has.
+   Compact only the Memories view; it still uses the same rows and fields. */
+@media (max-width: 720px) {
+  .app-memories {
+    grid-template-columns: 88px minmax(0, 1fr);
+  }
+  .app-memories .rail {
+    min-width: 0;
+    padding: 12px 6px;
+  }
+  .app-memories .brand {
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 0 3px 8px;
+  }
+  .app-memories .nav-item {
+    padding-inline: 3px;
+    font-size: 11px;
+  }
+  .app-memories .nav-item .ix {
+    display: none;
+  }
+  .app-memories .rail-foot {
+    display: block;
+    padding-inline: 3px;
+    overflow-wrap: anywhere;
+  }
+  .memories-view {
+    padding-inline: 12px;
+  }
+  .memories-view .view-head {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+  .memories-view .filters label,
+  .memories-view .filters select,
+  .memories-view .filters input {
+    max-width: 100%;
+    min-width: 0;
+  }
+  .memories-view .filters input {
+    width: min(100%, 210px);
+  }
+  .memories-view .mrow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 10px;
+  }
+  .memories-view .mrow.head {
+    display: none;
+  }
+  .memories-view .mcell-title {
+    grid-column: 1 / -1;
+  }
+  .memories-view .mcell-title .t,
+  .memories-view .mcell-title .sum,
+  .memories-view .mcell-type,
+  .memories-view .drawer-head,
+  .memories-view .drawer-body {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .memories-view .mcell-type .pill {
+    align-self: flex-start;
+  }
+  .memories-view .mrow-label {
+    display: inline;
+    color: var(--text-dim);
+  }
+  .memories-view .mrow .num {
+    text-align: left;
+  }
 }
 
 /* ---------- Drawer ---------- */

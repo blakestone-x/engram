@@ -3,7 +3,7 @@
  * renders the body, a retention gauge, typed links, and a red Reinforce action
  * that POSTs and refreshes. Shared by the Memories table and the Graph view.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, type MemoryDetail } from "../api";
 import { RetentionBar, StatusPill, TierChip, pct, retentionColor } from "./primitives";
 
@@ -11,14 +11,19 @@ interface Props {
   id: string;
   path?: string;
   onClose: () => void;
+  focusCloseOnOpen?: boolean;
   /** Called after a successful reinforce so parent views can refresh. */
   onReinforced?: () => void;
 }
 
-export function MemoryDrawer({ id, path, onClose, onReinforced }: Props) {
+export function MemoryDrawer({ id, path, onClose, focusCloseOnOpen, onReinforced }: Props) {
   const [mem, setMem] = useState<MemoryDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const close = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (focusCloseOnOpen) close.current?.focus();
+  }, [focusCloseOnOpen]);
 
   useEffect(() => {
     let current = true;
@@ -61,7 +66,7 @@ export function MemoryDrawer({ id, path, onClose, onReinforced }: Props) {
           <div className="row">
             {mem && <TierChip tier={mem.tier} />}
             {mem && <StatusPill status={mem.status} />}
-            <button className="x-btn" onClick={onClose} aria-label="Close">
+            <button type="button" className="x-btn" ref={close} onClick={onClose} aria-label="Close">
               ✕
             </button>
           </div>

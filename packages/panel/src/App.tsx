@@ -43,7 +43,7 @@ export default function App() {
   }, []);
 
   return (
-    <div className="app">
+    <div className={view === "memories" ? "app app-memories" : "app"}>
       <nav className="rail">
         <div className="brand">
           <span className="mark">
