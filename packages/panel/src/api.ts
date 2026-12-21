@@ -125,6 +125,7 @@ export interface ConsolidationSummary {
   clusters: ConsolidationCluster[];
   written: number;
   applied: boolean;
+  review?: string;
 }
 
 export interface ReindexSummary {
@@ -205,10 +206,10 @@ export const api = {
   opDecay: (apply: boolean, expected?: Pick<DecayRow, "id" | "path" | "title" | "tier">[]) =>
     request<DecaySummary>("/api/ops/decay", { method: "POST", body: JSON.stringify({ apply, expected }) }),
 
-  opConsolidate: (apply: boolean) =>
+  opConsolidate: (apply: boolean, expectedReview?: string) =>
     request<ConsolidationSummary>("/api/ops/consolidate", {
       method: "POST",
-      body: JSON.stringify({ apply }),
+      body: JSON.stringify({ apply, review: true, expectedReview }),
     }),
 
   opReindex: () => request<ReindexSummary>("/api/ops/reindex", { method: "POST" }),

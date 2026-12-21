@@ -10,6 +10,7 @@
  * human-gated; see `engram promote`.
  */
 
+import { createHash } from "node:crypto";
 import { elapsedDays, today } from "./dates.js";
 import { porterStem } from "./stemmer.js";
 import { jaccard, tokenSet, tokenize } from "./tokens.js";
@@ -113,6 +114,12 @@ function synthesizeBody(cl: Cluster): string {
   ].join("\n");
 }
 
+export class StaleConsolidationPreviewError extends Error {
+  constructor() {
+    super("Consolidation changed since the dry run. Preview again before applying.");
+  }
+}
+
 export class AmbiguousConsolidationError extends Error {
   constructor() {
     super("Cannot consolidate a selected source with a duplicate memory ID. Run engram doctor. Nothing written.");
@@ -126,7 +133,7 @@ export class AmbiguousConsolidationError extends Error {
  */
 export function runConsolidation(
   vault: Vault,
-  options: { apply?: boolean } = {},
+  options: { apply?: boolean; review?: boolean; expectedReview?: string } = {},
   now: Date = new Date(),
 ): ConsolidationRunSummary {
   const apply = options.apply ?? false;
@@ -148,17 +155,37 @@ export function runConsolidation(
     seen.add(id);
   }
 
+  const plan = kept.map(cl => {
+    const shared = sharedTokens(cl);
+    return {
+      cl, shared, title: `Consolidated: ${shared.slice(0, 3).join(" ") || today(now)}`,
+      body: synthesizeBody(cl),
+    };
+  });
+  let review: string | undefined;
+  if (options.review || options.expectedReview !== undefined) {
+    // Compare the selected, ordered sources and actual synthesis, not just
+    // counts or IDs. This is an optimistic review check, not a file lock.
+    const reviewed = plan.map(({ cl, shared, title, body }) => ({
+      sources: cl.members.map(({ memory: { path, frontmatter, body: sourceBody } }) => ({
+        path, frontmatter, body: sourceBody,
+      })),
+      shared, title, body, audience: cl.audience,
+    }));
+    review = createHash("sha256").update("engram-consolidation-preview/v1\n")
+      .update(JSON.stringify(reviewed)).digest("hex");
+    if (apply && options.expectedReview !== review) throw new StaleConsolidationPreviewError();
+  }
+
   const clusters: ConsolidationCluster[] = [];
   let written = 0;
 
-  for (const cl of kept) {
-    const shared = sharedTokens(cl);
+  for (const { cl, shared, title, body } of plan) {
     const sourceIds = cl.members.map((m) => m.memory.frontmatter.id);
     const summary: ConsolidationCluster = { sharedTokens: shared, sourceIds };
 
     if (apply) {
       const links: MemoryLink[] = sourceIds.map((to) => ({ to, rel: "informed_by" }));
-      const title = `Consolidated: ${shared.slice(0, 3).join(" ") || today(now)}`;
       const semantic = addMemory(vault, {
         title,
         tier: "semantic",
@@ -169,7 +196,7 @@ export function runConsolidation(
         tags: ["consolidation", ...shared.slice(0, 3)],
         links,
         summary: `Consolidated ${cl.members.length} reinforced episodic memories.`,
-        body: synthesizeBody(cl),
+        body,
       });
       for (const id of sourceIds) {
         updateMemory(vault, id, (m) => {
@@ -190,5 +217,8 @@ export function runConsolidation(
     });
   }
 
-  return { eligible: candidates.length, clusters, written, applied: apply };
+  return {
+    eligible: candidates.length, clusters, written, applied: apply,
+    ...(!apply && review !== undefined ? { review } : {}),
+  };
 }

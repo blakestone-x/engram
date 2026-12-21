@@ -148,6 +148,7 @@ function ConsolidateCard({ onApplied }: { onApplied?: () => void }) {
     setBusy(true);
     setError(null);
     setResult(null);
+    setPreview(null);
     try {
       setPreview(await api.opConsolidate(false));
     } catch (e) {
@@ -158,17 +159,18 @@ function ConsolidateCard({ onApplied }: { onApplied?: () => void }) {
   }
 
   async function apply() {
-    if (!window.confirm("Write consolidated semantic memories and mark sources as consolidated?")) {
+    if (!preview?.review || !window.confirm("Write this reviewed consolidation and mark its sources as consolidated?")) {
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      const r = await api.opConsolidate(true);
+      const r = await api.opConsolidate(true, preview.review);
       setResult(r);
       setPreview(null);
       onApplied?.();
     } catch (e) {
+      setPreview(null);
       wrap(e);
     } finally {
       setBusy(false);
@@ -221,7 +223,7 @@ function ConsolidateCard({ onApplied }: { onApplied?: () => void }) {
         <button
           className="btn btn-red"
           onClick={apply}
-          disabled={busy || !preview || preview.clusters.length === 0}
+          disabled={busy || !preview?.review || preview.clusters.length === 0}
         >
           Apply
         </button>

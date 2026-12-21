@@ -197,6 +197,7 @@ export interface ConsolidationRunSummary {
   clusters: ConsolidationCluster[];
   written: number; // 0 in dry run
   applied: boolean;
+  review?: string;
 }
 
 // ----------------------------------------------------------------------------

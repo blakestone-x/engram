@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { runConsolidation } from "./consolidate.js";
+import { runConsolidation, StaleConsolidationPreviewError } from "./consolidate.js";
 import { addMemory, listMemories, writeMemory } from "./vault.js";
 import { cleanupTempDirs, makeTempVault } from "./_testutil.js";
 import type { Frontmatter, Vault } from "./types.js";
@@ -45,6 +45,32 @@ describe("runConsolidation", () => {
     expect(summary.written).toBe(0);
     expect(summary.clusters.length).toBeGreaterThanOrEqual(1);
     expect(summary.clusters[0].sourceIds.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("requires a current review before writing any guarded consolidation", () => {
+    const vault = makeTempVault();
+    const ids = seedCluster(vault, 3);
+    const now = nowAfter(60);
+    const preview = runConsolidation(vault, { review: true }, now);
+    expect(preview.review).toMatch(/^[0-9a-f]{64}$/);
+    expect(runConsolidation(vault, { review: true }, now).review).toBe(preview.review);
+    expect(runConsolidation(vault, {}, now)).not.toHaveProperty("review");
+    expect(() => runConsolidation(vault, { apply: true, review: true }, now))
+      .toThrow(StaleConsolidationPreviewError);
+    const source = listMemories(vault).find(note => note.frontmatter.id === ids[0]);
+    expect(source).toBeDefined();
+    if (!source) throw new Error("missing fixture source");
+    source.frontmatter.summary += " revised";
+    writeMemory(vault, source);
+    const fresh = runConsolidation(vault, { review: true }, now);
+    expect(fresh.clusters[0]?.sourceIds).toEqual(preview.clusters[0]?.sourceIds);
+    expect(fresh.review).not.toBe(preview.review);
+    expect(() => runConsolidation(vault, { apply: true, expectedReview: preview.review }, now))
+      .toThrow(StaleConsolidationPreviewError);
+    expect(listMemories(vault).filter(note => note.frontmatter.status === "active")).toHaveLength(3);
+    expect(runConsolidation(vault, { apply: true, expectedReview: fresh.review }, now).written).toBe(1);
+    expect(listMemories(vault).find(note => note.frontmatter.tier === "semantic")?.body)
+      .toContain("revised");
   });
 
   it("--apply writes a semantic memory and flips sources to consolidated", () => {

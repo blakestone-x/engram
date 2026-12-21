@@ -195,6 +195,12 @@ preview by ID, path, title, and tier. If they change, run a new dry run before
 applying. This checks the target list, not every part of each note, and does
 not lock out other processes.
 
+For **Consolidate**, the panel also checks that the selected sources and
+planned synthesis still match its dry run. If they changed, nothing is
+written by that attempt; run another dry run before applying. This is a
+review check, not a cross-process file lock. The direct CLI `consolidate --apply`
+still plans from the current vault.
+
 Run consolidation before decay when you want to preserve patterns from eligible episodes. Scheduling is external; Engram does not start a background maintenance daemon. See [the memory model](docs/MEMORY-MODEL.md) for formulas, worked examples, and current temporal-retrieval limitations.
 
 ## Storage and architecture

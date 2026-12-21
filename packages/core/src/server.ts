@@ -8,7 +8,7 @@ import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer as createHttpServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, join, normalize } from "node:path";
 import { z } from "zod";
-import { AmbiguousConsolidationError, runConsolidation } from "./consolidate.js";
+import { AmbiguousConsolidationError, runConsolidation, StaleConsolidationPreviewError } from "./consolidate.js";
 import { decayReport, retentionFor, runDecay, StaleDecayPreviewError } from "./decay.js";
 import { buildGraph } from "./graph.js";
 import { recall } from "./recall.js";
@@ -24,6 +24,12 @@ const decayRequest = z.object({
   expected: z.array(z.object({
     id: z.string(), path: z.string(), title: z.string(), tier: z.enum(TIERS),
   })).optional(),
+});
+
+const consolidationRequest = z.object({
+  apply: z.boolean().optional(),
+  review: z.boolean().optional(),
+  expectedReview: z.string().regex(/^[0-9a-f]{64}$/).optional(),
 });
 
 const MIME: Record<string, string> = {
@@ -71,7 +77,9 @@ export function createServer(vault: Vault, options: ServerOptions = {}) {
     try {
       if (path.startsWith("/api/")) {
         // Decay reads its request first, then refreshes immediately before planning.
-        if (method !== "POST" || path !== "/api/ops/decay") refreshStore(vault.root);
+        if (method !== "POST" || (path !== "/api/ops/decay" && path !== "/api/ops/consolidate")) {
+          refreshStore(vault.root);
+        }
         await handleApi(vault, req, res, method, path, url);
         return;
       }
@@ -82,7 +90,8 @@ export function createServer(vault: Vault, options: ServerOptions = {}) {
       sendJson(res, 404, { error: "not found" });
     } catch (err) {
       const status = err instanceof AmbiguousReinforceError ||
-        err instanceof AmbiguousConsolidationError || err instanceof StaleDecayPreviewError ? 409 : 500;
+        err instanceof AmbiguousConsolidationError || err instanceof StaleDecayPreviewError ||
+        err instanceof StaleConsolidationPreviewError ? 409 : 500;
       sendJson(res, status, { error: err instanceof Error ? err.message : String(err) });
     }
   });
@@ -247,8 +256,12 @@ async function handleApi(
     return sendJson(res, 200, runDecay(vault, body.data));
   }
   if (method === "POST" && path === "/api/ops/consolidate") {
-    const body = (await readBody(req)) as { apply?: boolean };
-    return sendJson(res, 200, runConsolidation(vault, { apply: body.apply }));
+    const body = consolidationRequest.safeParse(await readBody(req));
+    if (!body.success || (body.data.expectedReview !== undefined && body.data.apply !== true)) {
+      return sendJson(res, 400, { error: "Invalid consolidation request. Preview again before applying." });
+    }
+    refreshStore(vault.root);
+    return sendJson(res, 200, runConsolidation(vault, body.data));
   }
   if (method === "POST" && path === "/api/ops/reindex") {
     const index = buildIndex(vault, true);
