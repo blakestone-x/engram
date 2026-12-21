@@ -23,6 +23,7 @@ export {
   addMemoryWithResult,
   AmbiguousAddError,
   AmbiguousReinforceError,
+  InvalidReinforcementSourceError,
   writeMemory,
   updateMemory,
   reinforce,

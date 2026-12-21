@@ -7,7 +7,7 @@ import { ENGRAM_DIR, DEFAULT_CONFIG, loadConfig, saveConfig } from "./config.js"
 import { today } from "./dates.js";
 import { frontmatterFromInput, serialize } from "./frontmatter.js";
 import { scrub } from "./privacy.js";
-import { putMemory, storeGet, storeMemories } from "./store.js";
+import { hasInvalidUtf8Source, putMemory, storeGet, storeMemories } from "./store.js";
 import type { EngramConfig, Memory, MemoryInput, RunEvent, Tier, Vault } from "./types.js";
 import { TIERS } from "./types.js";
 
@@ -174,6 +174,12 @@ export class AmbiguousReinforceError extends Error {
   }
 }
 
+export class InvalidReinforcementSourceError extends Error {
+  constructor() {
+    super("Cannot reinforce a selected note that is not valid UTF-8. Repair the source encoding before retrying. Nothing reinforced.");
+  }
+}
+
 /**
  * Reinforce memories: bump strength, reset the decay clock, log the event.
  * This is the spaced-repetition primitive — each recall makes a memory harder
@@ -189,11 +195,17 @@ export function reinforce(vault: Vault, ids: string[], reason = "manual"): Memor
   }
   if (targets.size) {
     const seen = new Set<string>();
-    for (const { frontmatter: { id } } of storeMemories(vault.root)) {
+    let damaged = false;
+    for (const memory of storeMemories(vault.root)) {
+      const { id } = memory.frontmatter;
       if (!targets.has(id)) continue;
       if (seen.has(id)) throw new AmbiguousReinforceError();
       seen.add(id);
+      // Tolerant reads are still useful for recovery, but writing that
+      // decoded text would replace the source's original invalid bytes.
+      damaged ||= hasInvalidUtf8Source(memory);
     }
+    if (damaged) throw new InvalidReinforcementSourceError();
   }
 
   const updated: Memory[] = [];

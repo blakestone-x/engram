@@ -887,6 +887,38 @@ async function main() {
       assert.equal(snapshot(byteSource), byteSourceBefore);
     }
     console.log("CLI export refuses lossy source bytes but restores valid BOM and replacement text");
+    // Retrieval may generate a derived search index; warm it read-only
+    // before comparing the source bytes and the reinforcement audit.
+    assert.match(cli(["recall", "diagnostics", "--dir", byteSource, "--json"]), /damaged-source/);
+    const beforeReinforcement = snapshot(byteSource);
+    for (const args of [
+      ["reinforce", "readable", "damaged-source"],
+      ["recall", "diagnostics", "--reinforce", "--json"],
+      ["add", "--title", "Not for diagnostics", "--body", "A fictional body �.", "--json"],
+    ]) {
+      const refused = spawnSync(process.execPath, [CLI, ...args, "--dir", byteSource],
+        { encoding: "utf8", timeout: 15_000, windowsHide: true });
+      assert.equal(refused.status, 1);
+      assert.equal(refused.stdout, "");
+      assert.match(refused.stderr, /not valid UTF-8.*Nothing reinforced/);
+      assert.doesNotMatch(refused.stderr, /damaged-source|z-invalid|A fictional body/);
+      assert.equal(snapshot(byteSource), beforeReinforcement);
+    }
+    const byteServer = createServer(openVault(byteSource));
+    try {
+      const port = await listen(byteServer);
+      const response = await fetch(`http://127.0.0.1:${port}/api/memories/damaged-source/reinforce`,
+        { method: "POST", signal: AbortSignal.timeout(5000) });
+      assert.equal(response.status, 409);
+      assert.match(await response.text(), /not valid UTF-8.*Nothing reinforced/);
+      assert.equal(snapshot(byteSource), beforeReinforcement);
+    } finally {
+      await closeServer(byteServer);
+    }
+    const originalInvalid = readFileSync(badNote);
+    assert.match(cli(["reinforce", "readable", "--dir", byteSource]), /strength 1/);
+    assert.deepEqual(readFileSync(badNote), originalInvalid);
+
 
     const scalarSource = initVault(join(temporaryRoot, "import-scalar-source")).root;
     const scalarRestore = initVault(join(temporaryRoot, "import-scalar-restore")).root;
@@ -1336,6 +1368,29 @@ async function main() {
       const deduped = await callTool(client, "engram_remember", { title: externalTitle, content: externalBody });
       assert.ok(deduped.includes(replacement.id));
       assert.equal(externalHits().length, 1);
+      const damaged = addMemory(openVault(mcpVault), {
+        title: "Porcelain encoding fixture", body: "Fictional workshop body", tier: "working",
+      });
+      writeFileSync(damaged.absPath, Buffer.concat([readFileSync(damaged.absPath), Buffer.from([0xff]), Buffer.from("\n")]));
+      assert.match(await callTool(client, "engram_recall", { query: "porcelain encoding" }), /Porcelain encoding fixture/);
+      const beforeDamagedReinforcement = snapshot(mcpVault);
+      const damagedDecoded = z.object({ body: z.string() }).parse(decode(cli([
+        "show", damaged.frontmatter.id, "--dir", mcpVault, "--json",
+      ]))).body;
+      for (const [name, args] of [
+        ["engram_reinforce", { id: damaged.frontmatter.id }],
+        ["engram_remember", { title: "Porcelain encoding fixture", content: damagedDecoded }],
+      ]) {
+        const refusal = ToolResult.parse(await client.callTool({
+          name: String(name), arguments: /** @type {Record<string, unknown>} */ (args),
+        }, undefined, { timeout: 5000 }));
+        assert.equal(refusal.isError, true);
+        const message = refusal.content[0]?.text ?? "";
+        assert.match(message, /not valid UTF-8.*Nothing reinforced/);
+        assert.doesNotMatch(message, /Porcelain encoding|Fictional workshop body/);
+        assert.equal(snapshot(mcpVault), beforeDamagedReinforcement);
+      }
+
 
     } finally {
       await (connected ? client.close() : transport.close());

@@ -110,6 +110,12 @@ Use `engram promote <id>` to make a memory a high-confidence procedural rule. Yo
 
 To reinforce a useful memory, run `node packages/cli/dist/index.js reinforce <memory-id> --dir ../agent-memory`. You can pass multiple IDs or vault-relative paths. Each memory gains strength once per command, even if repeated. If any target is missing or its ID belongs to multiple files, the command exits with status 1 before writing.
 
+Reinforcement also refuses a selected note whose original bytes are not
+valid UTF-8, without reinforcing other notes in that batch. This applies
+to explicit reinforcement, reinforced recall, and a duplicate add that
+would otherwise reinforce an existing note. Read-only recall remains
+available to identify the selected notes to inspect before repair.
+
 Keep using `--dir` from the clone. From elsewhere, use the absolute path to the built CLI. Each command can also discover the nearest vault above its working directory. The `engram` shorthand in the detailed documentation refers to this CLI.
 
 ## Connect an agent

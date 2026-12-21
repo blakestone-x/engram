@@ -19,6 +19,7 @@ import {
   AmbiguousAddError,
   AmbiguousConsolidationError,
   AmbiguousReinforceError,
+  InvalidReinforcementSourceError,
   buildIndex,
   buildVectors,
   checkUnindexed,
@@ -215,7 +216,7 @@ program
     try {
       result = addMemoryWithResult(vault, input);
     } catch (error) {
-      if (!(error instanceof AmbiguousAddError)) throw error;
+      if (!(error instanceof AmbiguousAddError || error instanceof InvalidReinforcementSourceError)) throw error;
       return program.error(error.message);
     }
     const { memory, created } = result;
@@ -358,7 +359,7 @@ program
         reinforce: Boolean(opts.reinforce),
       });
     } catch (error) {
-      if (!(error instanceof AmbiguousReinforceError)) throw error;
+      if (!(error instanceof AmbiguousReinforceError || error instanceof InvalidReinforcementSourceError)) throw error;
       return program.error(error.message);
     }
     if (opts.json) return console.log(JSON.stringify(hits, null, 2));
@@ -419,7 +420,13 @@ program
     if (hasDuplicateTarget(vault, targets)) {
       return program.error("Cannot reinforce a duplicate memory ID. Run engram doctor. Nothing reinforced.");
     }
-    const updated = reinforce(vault, [...targets]);
+    let updated;
+    try {
+      updated = reinforce(vault, [...targets]);
+    } catch (error) {
+      if (!(error instanceof AmbiguousReinforceError || error instanceof InvalidReinforcementSourceError)) throw error;
+      return program.error(error.message);
+    }
     for (const m of updated) {
       console.log(pc.green(`Reinforced ${m.frontmatter.id}  ${pc.bold(m.frontmatter.title)}  → strength ${m.frontmatter.strength}`));
     }

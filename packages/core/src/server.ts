@@ -15,7 +15,7 @@ import { recall } from "./recall.js";
 import { buildIndex, search } from "./search.js";
 import { vaultStats } from "./stats.js";
 import { refreshStore } from "./store.js";
-import { AmbiguousReinforceError, getMemory, listMemories, readRuns, reinforce } from "./vault.js";
+import { AmbiguousReinforceError, InvalidReinforcementSourceError, getMemory, listMemories, readRuns, reinforce } from "./vault.js";
 import type { Tier, Vault } from "./types.js";
 import { TIERS } from "./types.js";
 
@@ -89,7 +89,7 @@ export function createServer(vault: Vault, options: ServerOptions = {}) {
       }
       sendJson(res, 404, { error: "not found" });
     } catch (err) {
-      const status = err instanceof AmbiguousReinforceError ||
+      const status = err instanceof AmbiguousReinforceError || err instanceof InvalidReinforcementSourceError ||
         err instanceof AmbiguousConsolidationError || err instanceof StaleDecayPreviewError ||
         err instanceof StaleConsolidationPreviewError ? 409 : 500;
       sendJson(res, status, { error: err instanceof Error ? err.message : String(err) });

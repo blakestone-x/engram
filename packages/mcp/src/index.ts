@@ -20,6 +20,7 @@ import { z } from "zod";
 import {
   addMemory,
   AmbiguousReinforceError,
+  InvalidReinforcementSourceError,
   findVaultRoot,
   openVault,
   packContext,
@@ -121,18 +122,24 @@ async function main(): Promise<void> {
       visibility: z.enum(["private", "shared", "global"]).optional(),
     },
     async ({ title, content, tier, type, importance, tags, summary, scope, author, visibility }) => {
-      const memory = addMemory(refreshedVault(), {
-        title,
-        tier: (tier as Tier) ?? "working",
-        type: type ?? "note",
-        importance: importance ?? 5,
-        tags: tags ?? [],
-        summary: summary ?? "",
-        body: content,
-        scope,
-        author,
-        visibility,
-      });
+      let memory;
+      try {
+        memory = addMemory(refreshedVault(), {
+          title,
+          tier: (tier as Tier) ?? "working",
+          type: type ?? "note",
+          importance: importance ?? 5,
+          tags: tags ?? [],
+          summary: summary ?? "",
+          body: content,
+          scope,
+          author,
+          visibility,
+        });
+      } catch (error) {
+        if (!(error instanceof InvalidReinforcementSourceError)) throw error;
+        return { isError: true, content: [{ type: "text", text: error.message }] };
+      }
       return {
         content: [{ type: "text", text: `Remembered "${title}" as ${memory.frontmatter.id} in ${memory.frontmatter.tier}.` }],
       };
@@ -149,7 +156,7 @@ async function main(): Promise<void> {
         if (!m) return { content: [{ type: "text", text: `No memory with id ${id}.` }] };
         return { content: [{ type: "text", text: `Reinforced ${id} -> strength ${m.frontmatter.strength}.` }] };
       } catch (error) {
-        if (!(error instanceof AmbiguousReinforceError)) throw error;
+        if (!(error instanceof AmbiguousReinforceError || error instanceof InvalidReinforcementSourceError)) throw error;
         return { isError: true, content: [{ type: "text", text: error.message }] };
       }
     },
